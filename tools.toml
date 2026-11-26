@@ -152,11 +152,6 @@ kind = "tool"
 version = "2.7.1"
 releases = "github:google/osv-scanner"
 
-[capnp]
-kind = "tool"
-version = "1.5.0"
-releases = "github-tags:capnproto/capnproto"
-
 [codespell]
 kind = "python"
 version = "2.4.3"
