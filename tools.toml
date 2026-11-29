@@ -6,7 +6,7 @@
 
 [prek]
 kind = "tool"
-version = "0.5.11"
+version = "0.5.12"
 ci = true
 releases = "pypi:prek"
 
@@ -89,7 +89,7 @@ releases = "crates:cargo-binstall"
 
 [cargo-deny]
 kind = "tool"
-version = "0.22.0"
+version = "0.22.1"
 releases = "crates:cargo-deny"
 
 [cargo-edit]
@@ -202,7 +202,7 @@ pre-commit-fragment = "pre-commit/typos.yaml"
 
 [zizmor]
 kind = "tool"
-version = "1.32.0"
+version = "1.33.1"
 releases = "pypi:zizmor"
 pre-commit-repository = "https://github.com/zizmorcore/zizmor-pre-commit"
 pre-commit-revision = "v{version}"

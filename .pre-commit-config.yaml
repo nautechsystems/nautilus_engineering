@@ -86,7 +86,7 @@ repos:
         files: "\\.md$"
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.32.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
         name: zizmor (security)
