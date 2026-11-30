@@ -89,7 +89,7 @@ releases = "crates:cargo-binstall"
 
 [cargo-deny]
 kind = "tool"
-version = "0.22.1"
+version = "0.22.2"
 releases = "crates:cargo-deny"
 
 [cargo-edit]
