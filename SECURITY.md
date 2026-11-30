@@ -55,8 +55,8 @@ Nautech Systems credits reporters in security advisories unless they prefer to r
 
 ## Supported revisions
 
-Only the latest revision on `main` is supported. Consumer repositories pin exact commits and must review and
-adopt security fixes explicitly. A change here never updates a consumer automatically.
+Only the latest revision on `main` is supported. A change here never updates a consumer automatically:
+consumer repositories pin exact commits and must review and adopt security fixes explicitly.
 
 ## Bug bounty
 

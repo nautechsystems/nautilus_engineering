@@ -193,12 +193,8 @@ Duplicate commands create a second policy path.
 
 ## Update shared releases
 
-In Nautilus Engineering:
-
-1. Update the shared version once.
-1. Validate its release and command-line compatibility.
-1. Run this repository's pre-flight gate.
-1. Commit the reviewed candidate.
-
-Consumers then update their vendored artifacts and lock to that exact engineering commit. A shared
-commit does not change a consumer until its own adoption is reviewed and committed.
+Update a scanner version in Nautilus Engineering first, following
+[Update a pin](maintaining.md#update-a-pin). Consumers then
+[update their vendored artifacts and lock](consumer-adoption.md#update-an-existing-adoption) to that exact
+engineering commit. A shared commit does not change a consumer until its own adoption is reviewed and
+committed.
