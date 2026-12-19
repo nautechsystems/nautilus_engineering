@@ -1293,7 +1293,7 @@ while IFS='|' read -r lock name new_version; do
       repair_errors+=("${name} ${new_version} in ${lock}: missing snapshot ${previous_lock}")
       continue
     fi
-    if package_versions "$previous_lock" "$name" | grep -Fxq "$new_version"; then
+    if package_versions "$previous_lock" "$name" | grep -Fx "$new_version" > /dev/null; then
       old_versions=$(versions_removed_from_base "$lock" "$name")
     else
       old_versions=$(versions_removed_from_lock "$previous_lock" "$lock" "$name")

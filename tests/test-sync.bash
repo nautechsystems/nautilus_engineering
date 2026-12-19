@@ -275,7 +275,8 @@ case "$(uname -s)" in
       [[ $(< "${symlink_consumer}/restored/base.txt") == "prior content" ]] &&
       [[ ! -e "${symlink_consumer}/.nautilus-engineering.syncing" ]] &&
       [[ ! -e "${external}/check.bash" ]] &&
-      ! find "$symlink_consumer" -maxdepth 1 -name '.nautilus-engineering.tmp.*' | grep -q .; then
+      staging_paths=$(find "$symlink_consumer" -maxdepth 1 -name '.nautilus-engineering.tmp.*') &&
+      [[ -z "$staging_paths" ]]; then
       printf 'ok   replacement failure restores prior files and clears transaction state\n'
     else
       printf 'FAIL symlink target: exit %s\n%s\n' "$status" "$output" >&2
@@ -623,7 +624,7 @@ output=$(bash "$SYNC_SCRIPT" --source "$full_source" vendor \
 if [[ "$status" == 0 && "$output" == *"Vendored 12 artifact(s)"* ]] &&
   [[ -f "${precommit_consumer}/.markdownlint.jsonc" ]] &&
   [[ -f "${precommit_consumer}/.yamllint.yaml" ]] &&
-  [[ -f "${precommit_consumer}/.taplo.toml" ]] &&
+  cmp -s "${full_source}/tombi.toml" "${precommit_consumer}/tombi.toml" &&
   [[ -f "${precommit_consumer}/scripts/check-markdown-tables.py" ]] &&
   [[ -f "${precommit_consumer}/scripts/check-nautilus-engineering-sync.bash" ]] &&
   [[ -x "${precommit_consumer}/scripts/manage-nautilus-engineering-pre-commit.py" ]] &&

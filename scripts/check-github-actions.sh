@@ -118,7 +118,7 @@ while IFS= read -r line; do
   REPO_WITH_PATH=$(printf '%s\n' "$line" | cut -d'@' -f1)
   REPO=$(printf '%s\n' "$REPO_WITH_PATH" | cut -d'/' -f1,2)
   EXPECTED_SHA=$(printf '%s\n' "$line" | cut -d'@' -f2 | cut -d' ' -f1)
-  if ! printf '%s\n' "$line" | grep -q '#[[:space:]]*[^[:space:]]'; then
+  if ! printf '%s\n' "$line" | grep '#[[:space:]]*[^[:space:]]' > /dev/null; then
     echo "FAILED (missing '# <tag>' comment): $line"
     FAILED=1
     continue

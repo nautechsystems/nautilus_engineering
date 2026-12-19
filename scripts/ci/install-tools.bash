@@ -21,14 +21,11 @@ case "$1" in
     prek_version=$(bash scripts/tool-version.sh prek)
     ruff_version=$(bash scripts/tool-version.sh ruff)
     yamllint_version=$(bash scripts/tool-version.sh yamllint)
-    taplo_version=$(bash scripts/tool-version.sh taplo)
+    tombi_version=$(bash scripts/tool-version.sh tombi)
     python -m pip install \
       "prek==$prek_version" \
       "ruff==$ruff_version" \
-      "yamllint==$yamllint_version"
-
-    # Limit CPU use when this installer runs on a shared machine
-    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" \
-      cargo install taplo-cli --version "$taplo_version" --locked
+      "yamllint==$yamllint_version" \
+      "tombi==$tombi_version"
     ;;
 esac

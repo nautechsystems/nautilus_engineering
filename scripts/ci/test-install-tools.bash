@@ -20,7 +20,7 @@ version = "3.4.5"
 version = "4.5.6"
 [yamllint]
 version = "5.6.7"
-[taplo]
+[tombi]
 version = "6.7.8"
 TOML
 for tool in python go cargo; do
@@ -29,10 +29,9 @@ for tool in python go cargo; do
 set -euo pipefail
 tool=${0##*/}
 printf '%s\0' "$tool" "$@" '' >> "$COMMAND_LOG"
-case "$tool" in
-  go) printf '%s' "$GOBIN" > "$INSTALL_CONTEXT" ;;
-  cargo) printf '%s' "$CARGO_BUILD_JOBS" > "$INSTALL_CONTEXT" ;;
-esac
+if [[ "$tool" == go ]]; then
+  printf '%s' "$GOBIN" > "$INSTALL_CONTEXT"
+fi
 if [[ "${FAIL_TOOL:-}" == "$tool" ]]; then
   exit 37
 fi
@@ -58,14 +57,7 @@ run_install() {
 }
 
 for mode in shell config; do
-  if [[ "$mode" == shell ]]; then
-    second_tool=go
-    expected_context="$RUNNER_TEMP/bin"
-  else
-    second_tool=cargo
-    expected_context=3
-  fi
-  CARGO_BUILD_JOBS=3 run_install 0 "$mode"
+  run_install 0 "$mode"
   python3 - "$COMMAND_LOG" "$mode" << 'PY'
 from pathlib import Path
 import sys
@@ -74,14 +66,18 @@ expected = (
     [["python", "-m", "pip", "install", "shellcheck-py==1.2.3"],
      ["go", "install", "mvdan.cc/sh/v3/cmd/shfmt@v2.3.4"]]
     if sys.argv[2] == "shell" else
-    [["python", "-m", "pip", "install", "prek==3.4.5", "ruff==4.5.6", "yamllint==5.6.7"],
-     ["cargo", "install", "taplo-cli", "--version", "6.7.8", "--locked"]]
+    [["python", "-m", "pip", "install", "prek==3.4.5", "ruff==4.5.6", "yamllint==5.6.7",
+      "tombi==6.7.8"]]
 )
 actual = Path(sys.argv[1]).read_bytes()
 assert actual == b"".join(b"\0".join(value.encode() for value in command) + b"\0\0"
                           for command in expected), actual
 PY
-  [[ $(cat "$INSTALL_CONTEXT") == "$expected_context" ]]
+  if [[ "$mode" == shell ]]; then
+    [[ $(cat "$INSTALL_CONTEXT") == "$RUNNER_TEMP/bin" ]]
+  else
+    [[ ! -e "$INSTALL_CONTEXT" ]]
+  fi
   cp "$COMMAND_LOG" "$test_root/expected"
 
   FAIL_TOOL=python run_install 37 "$mode"
@@ -95,14 +91,12 @@ assert actual == expected, actual
 PY
   [[ ! -e "$INSTALL_CONTEXT" ]]
 
-  CARGO_BUILD_JOBS=3 FAIL_TOOL="$second_tool" run_install 37 "$mode"
-  cmp "$COMMAND_LOG" "$test_root/expected"
+  if [[ "$mode" == shell ]]; then
+    FAIL_TOOL=go run_install 37 "$mode"
+    cmp "$COMMAND_LOG" "$test_root/expected"
+  fi
   printf 'ok   %s installation preserves pins and stops on command failure\n' "$mode"
 done
-
-unset CARGO_BUILD_JOBS
-run_install 0 config
-[[ $(cat "$INSTALL_CONTEXT") == 2 ]]
 
 for mode in shell config; do
   cp "$fixture/tools.toml" "$test_root/catalog"

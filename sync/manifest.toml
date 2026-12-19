@@ -40,9 +40,9 @@ executable = false
 profiles = ["yaml", "pre-commit"]
 
 [[artifact]]
-id = "taplo-config"
-source = "config/taplo.toml"
-target = ".taplo.toml"
+id = "tombi-config"
+source = "tombi.toml"
+target = "tombi.toml"
 executable = false
 profiles = ["toml", "pre-commit"]
 

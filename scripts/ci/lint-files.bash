@@ -9,7 +9,7 @@ repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$repo_root"
 
 if [[ "$1" == toml ]]; then
-  files=(config/rustfmt.toml config/taplo.toml pyproject.toml sync/manifest.toml tools.toml)
+  files=(config/rustfmt.toml pyproject.toml sync/manifest.toml tombi.toml tools.toml)
 else
   file_list=$(mktemp "${TMPDIR:-/tmp}/nautilus-ci-files.XXXXXX")
   trap 'rm -f "$file_list"' EXIT
@@ -41,7 +41,7 @@ case "$1" in
     python3 -B scripts/check-markdown-tables.py "${files[@]}"
     ;;
   toml)
-    taplo format --check --config config/taplo.toml "${files[@]}"
-    taplo lint --config config/taplo.toml "${files[@]}"
+    tombi format --check "${files[@]}"
+    tombi lint "${files[@]}"
     ;;
 esac

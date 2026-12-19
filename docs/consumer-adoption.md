@@ -50,7 +50,7 @@ receives the lock checker and the managed pre-commit checks. The `pre-commit` pr
 | `markdown`       | Written standard, markdownlint config, table check, and hooks                      | Markdown paths and repository-specific exclusions                     |
 | `shell`          | Written standard, shfmt, and ShellCheck definitions                                | Bash-compatible scripts, local integration, and documented exceptions |
 | `yaml`           | yamllint config and definition                                                     | YAML paths and any generated-file exclusions                          |
-| `toml`           | Taplo config and definition                                                        | One complete repository Taplo policy                                  |
+| `toml`           | Tombi config and formatter hook                                                    | A root `tombi.toml` with any repository policy overrides              |
 | `cargo`          | rustfmt config, shared tools, version readers, cooldown check, and updates         | Local compiler pin, tracked lockfiles, Cargo policy, and script tests |
 | `rust-format`    | Rust control-flow spacing and module-order check                                   | rustfmt, Bash, awk, and a local hook that passes Rust files           |
 | `python`         | Python formatter, shared tool catalog, version readers, and no-build-package check | Local Python projects, uv lockfiles, and any unique tool pins         |
@@ -150,7 +150,7 @@ sync/sync.bash vendor \
   --profile sync \
   --artifact markdownlint-config \
   --artifact yamllint-config \
-  --artifact taplo-config
+  --artifact tombi-config
 ```
 
 Before you run the command, compare those targets with the source revision. If any differ, include the
@@ -158,8 +158,9 @@ behavior change and its validation in the adoption review.
 
 - **Markdown or YAML policy differs**: Vendor the shared baseline to another path with `--target`. Then
   extend that file from the root configuration.
-- **TOML policy differs**: Keep Taplo local until the whole shared configuration applies because Taplo does
-  not support cross-file inheritance.
+- **TOML policy differs**: Vendor `tombi-config` to another path named `tombi.toml`. Add that path to
+  `extends` in the root Tombi configuration and keep the repository-specific settings there.
+  Apply the [TOML formatting exclusions](#toml-formatting).
 
 [Verify the adoption](#verify-an-adoption). If the consumer uses pre-commit, render the sync hooks first and
 keep the remaining pre-commit definitions local. Use the [split layout](#choose-a-pre-commit-layout) when sync
@@ -237,6 +238,14 @@ unchanged. Delete them only as an explicit, reviewed consumer change.
 **Selection replacement**: Never rerun `vendor` with only the new artifact or profile when a consumer lock
 exists. `vendor` replaces the managed selection in the lock. `update` keeps it.
 
+To migrate a lock that contains `taplo-config`, replace that artifact with `tombi-config` in the complete
+selection and run `vendor`. Migrate any local Taplo hooks or settings to Tombi. Review the formatting
+changes before you remove the old Taplo configuration.
+
+If the lock contains `pre-commit-toml` and the Taplo configuration is local, translate its settings into
+a root `tombi.toml` before you update the lock. For either migration, apply the
+[TOML formatting exclusions](#toml-formatting) before you render the managed hooks.
+
 ## Integrate a profile
 
 These profiles need consumer-owned wiring or decisions beyond vendoring.
@@ -250,6 +259,12 @@ consumer keeps a local wrapper or exclusions.
 - **Docker**: The Dockerfile baseline uses `hadolint-py`. Existing Docker-based hooks can remain local.
 - **Commit messages**: Gitlint runs at `commit-msg`. Install that hook with
   `prek install --hook-type commit-msg` when adopting it. Commit-message rules remain consumer-owned.
+
+### TOML formatting
+
+If you override the shared Tombi policy or use a local Tombi config, add patterns for the locked TOML
+paths listed in `.nautilus-engineering.lock` to `files.exclude` in your root config. Tombi preserves
+the exact contents of those files when it formats the rest.
 
 ### JavaScript
 

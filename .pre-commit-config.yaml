@@ -45,7 +45,7 @@ repos:
         args: ["-i", "2", "-ci", "-sr", "-ln", "bash", "-w"]
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
 
@@ -57,21 +57,19 @@ repos:
 
   - repo: local
     hooks:
-      - id: taplo-format
-        name: taplo-format
-        entry: taplo format
-        language: rust
+      - id: tombi-format
+        name: tombi-format
+        entry: tombi format
+        language: python
         types: [toml]
-        additional_dependencies: &taplo_dependencies
-          - cli:taplo-cli:0.10.0
-        args: [--config, config/taplo.toml]
-      - id: taplo-lint
-        name: taplo-lint
-        entry: taplo lint
-        language: rust
+        additional_dependencies: &tombi_dependencies
+          - tombi==1.12.0
+      - id: tombi-lint
+        name: tombi-lint
+        entry: tombi lint
+        language: python
         types: [toml]
-        additional_dependencies: *taplo_dependencies
-        args: [--config, config/taplo.toml]
+        additional_dependencies: *tombi_dependencies
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.24.2
@@ -142,7 +140,7 @@ repos:
         language: node
         language_version: "24.24.0"
         additional_dependencies:
-          - "@mermaid-lint/cli@0.68.0"
+          - "@mermaid-lint/cli@0.78.1"
         args: [--no-semantic, --quiet]
         types: [markdown]
 

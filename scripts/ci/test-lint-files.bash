@@ -16,7 +16,7 @@ printf '# Example\n' > "$fixture/readme with space.md"
 printf '#!/usr/bin/env bash\n' > "$fixture/scripts/script with space.bash"
 printf '#!/usr/bin/env bash\n' > "$fixture/sync/sample.sh"
 printf '#!/usr/bin/env bash\n' > "$fixture/tests/test-example.bash"
-touch "$fixture/config/rustfmt.toml" "$fixture/config/taplo.toml" \
+touch "$fixture/config/rustfmt.toml" "$fixture/tombi.toml" \
   "$fixture/pyproject.toml" "$fixture/sync/manifest.toml" "$fixture/scripts/check-markdown-tables.py" \
   "$fixture/scripts/format-python.py"
 git -C "$fixture" init --quiet
@@ -38,7 +38,7 @@ fi
 exec "$REAL_GIT" "$@"
 BASH
 chmod +x "$test_root/bin/git"
-for tool in shellcheck ruff npx taplo python3; do
+for tool in shellcheck ruff npx tombi python3; do
   cat > "$test_root/bin/$tool" << 'BASH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -86,8 +86,8 @@ paths = {
     "python": ["module with space.py", "scripts/check-markdown-tables.py", "scripts/format-python.py",
                "scripts/run-make-check.py"],
     "markdown": ["readme with space.md"],
-    "toml": ["config/rustfmt.toml", "config/taplo.toml", "pyproject.toml",
-             "sync/manifest.toml", "tools.toml"],
+    "toml": ["config/rustfmt.toml", "pyproject.toml", "sync/manifest.toml",
+             "tombi.toml", "tools.toml"],
 }[mode]
 files = paths if mode == "toml" else [str(root / path) for path in sorted(paths)]
 commands = {
@@ -96,8 +96,7 @@ commands = {
                ["python3", "-B", "scripts/format-python.py", "--check", *files]],
     "markdown": [["npx", "--yes", "markdownlint-cli2@7.8.9", "--config", "config/markdownlint.jsonc", *files],
                  ["python3", "-B", "scripts/check-markdown-tables.py", *files]],
-    "toml": [["taplo", "format", "--check", "--config", "config/taplo.toml", *files],
-             ["taplo", "lint", "--config", "config/taplo.toml", *files]],
+    "toml": [["tombi", "format", "--check", *files], ["tombi", "lint", *files]],
 }[mode]
 expected = b"".join(b"\0".join(value.encode() for value in command) + b"\0\0" for command in commands)
 actual = Path(sys.argv[1]).read_bytes()
@@ -121,8 +120,8 @@ PY
       second_argument=-B
       ;;
     toml)
-      first_tool=taplo
-      second_tool=taplo
+      first_tool=tombi
+      second_tool=tombi
       second_argument=lint
       ;;
   esac

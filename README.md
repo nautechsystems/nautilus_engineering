@@ -17,16 +17,17 @@ on its own schedule.
 
 ## Repository map
 
-| Path          | Contents                                                                                            |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| `standards/`  | Written standards for Markdown and shell scripts                                                    |
-| `config/`     | Authoritative baselines for markdownlint, rustfmt, yamllint, Taplo, Prettier, and npm-check-updates |
-| `pre-commit/` | Authoritative hook definitions rendered into managed consumer sections                              |
-| `scripts/`    | Portable checks, Python formatting, version readers, installers, and dependency update tools        |
-| `scripts/ci/` | CI tool installation, lint commands, and companion tests                                            |
-| `sync/`       | The artifact catalog, vendoring command, checker, and section renderer                              |
-| `docs/`       | Adoption, cooldown, supply-chain security, and maintainer guides                                    |
-| `tests/`      | Focused tests for shared behavior                                                                   |
+| Path          | Contents                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `standards/`  | Written standards for Markdown and shell scripts                                             |
+| `config/`     | Authoritative baselines for markdownlint, rustfmt, yamllint, Prettier, and npm-check-updates |
+| `tombi.toml`  | Shared TOML formatting policy and repository configuration for Tombi                         |
+| `pre-commit/` | Authoritative hook definitions rendered into managed consumer sections                       |
+| `scripts/`    | Portable checks, Python formatting, version readers, installers, and dependency update tools |
+| `scripts/ci/` | CI tool installation, lint commands, and companion tests                                     |
+| `sync/`       | The artifact catalog, vendoring command, checker, and section renderer                       |
+| `docs/`       | Adoption, cooldown, supply-chain security, and maintainer guides                             |
+| `tests/`      | Focused tests for shared behavior                                                            |
 
 ## Documentation
 
