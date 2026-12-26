@@ -321,10 +321,56 @@ cp "${repo}/nested/pyproject.toml" "${repo}/explicit/pyproject.toml"
 expect "explicit untracked pair is checked" 0 \
   "OK  explicit/pyproject.toml: 1 packages, in sync with explicit/uv.lock" \
   bash "$CHECK_SCRIPT" --pair explicit/uv.lock:explicit/pyproject.toml
-expect "unsafe explicit path is rejected" 2 "ERROR: missing ../uv.lock or pyproject.toml" \
+expect "unsafe explicit path is rejected" 2 \
+  'ERROR: pair paths must be repository-relative without "..", backslashes, or symlinks: ../uv.lock:pyproject.toml' \
   bash "$CHECK_SCRIPT" --pair ../uv.lock:pyproject.toml
+expect "missing explicit path is reported as missing" 2 "ERROR: missing uv.lock or absent/pyproject.toml" \
+  bash "$CHECK_SCRIPT" --pair uv.lock:absent/pyproject.toml
 expect "malformed pair is rejected" 2 "ERROR: pair must be LOCK:MANIFEST: uv.lock" \
   bash "$CHECK_SCRIPT" --pair uv.lock
+
+usage_text='Usage: scripts/check-no-build-packages.sh [--pair LOCK:MANIFEST]...
+
+Each manifest must write the list in this layout, one package per line:
+
+no-build-package = [
+  "package-name",
+]'
+layout_error='Write the list in this layout, one package per line:
+
+no-build-package = [
+  "package-name",
+]'
+expect "help states the supported list layout" 0 "$usage_text" bash "$CHECK_SCRIPT" --help
+expect "unknown argument prints usage" 2 "Unknown argument: --lock
+${usage_text}" bash "$CHECK_SCRIPT" --lock
+expect "missing pair value prints usage" 2 "--pair requires LOCK:MANIFEST
+${usage_text}" bash "$CHECK_SCRIPT" --pair
+
+mkdir "${repo}/layout"
+cp "${repo}/uv.lock" "${repo}/layout/uv.lock"
+layout_labels=("single line" "no spaces around the equals sign" "trailing comment" "unterminated list")
+layouts=(
+  'no-build-package = ["alpha", "bravo"]'
+  'no-build-package=[
+  "alpha",
+  "bravo",
+]'
+  'no-build-package = [
+  "alpha", # reviewed
+  "bravo",
+]'
+  'no-build-package = [
+  "alpha",
+  "bravo",'
+)
+for index in 0 1 2 3; do
+  printf '[tool.uv]\n%s\n\n[tool.other]\nnames = [\n  "stale",\n]\n' "${layouts[$index]}" \
+    > "${repo}/layout/pyproject.toml"
+  expect "unsupported list layout is rejected (${layout_labels[$index]})" 2 \
+    "ERROR: unsupported no-build-package layout in layout/pyproject.toml
+${layout_error}" bash "$CHECK_SCRIPT" --pair layout/uv.lock:layout/pyproject.toml
+done
 
 empty_repo="${test_root}/empty"
 mkdir -p "${empty_repo}/scripts"
@@ -335,7 +381,7 @@ printf 'version = 1\n' > "${empty_repo}/uv.lock"
 git -C "$empty_repo" add pyproject.toml uv.lock
 status=0
 output=$(cd "$empty_repo" && bash scripts/check-no-build-packages.sh 2>&1) || status=$?
-if [[ "$status" == 0 && "$output" == "No tracked uv.lock has a no-build-package policy." ]]; then
+if [[ "$status" == 0 && "$output" == "No tracked uv.lock has a no-build-package policy" ]]; then
   printf 'ok   repository without policy is a clean no-op\n'
 else
   printf 'FAIL no-policy repository: exit %s\n%s\n' "$status" "$output" >&2

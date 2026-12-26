@@ -23,7 +23,7 @@ version = "5.6.7"
 [tombi]
 version = "6.7.8"
 TOML
-for tool in python go cargo; do
+for tool in python go; do
   cat > "$test_root/bin/$tool" << 'BASH'
 #!/usr/bin/env bash
 set -euo pipefail

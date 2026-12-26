@@ -3,6 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# Test controls must not inherit state from a developer's shell
+unset NAUTILUS_ENGINEERING_TOOLS_FILE
+
 test_root=$(mktemp -d "${TMPDIR:-/tmp}/nautilus-version-test.XXXXXX")
 trap 'rm -rf "$test_root"' EXIT
 mkdir -p "${test_root}/.nautilus-engineering" "${test_root}/scripts"
@@ -95,6 +99,8 @@ expect_output "Cargo tool version reads stable version" "0.10.1" \
   bash "${test_root}/scripts/cargo-tool-version.sh" cargo-vet
 expect_output "Cargo tool version accepts prerelease" "0.21.0-beta.1" \
   bash "${test_root}/scripts/cargo-tool-version.sh" lychee
+expect_failure "Cargo tool version requires one name" 2 "Usage: cargo-tool-version.sh <tool-name>" \
+  bash "${test_root}/scripts/cargo-tool-version.sh"
 expect_failure "Cargo tool version rejects unsafe name" 1 "Invalid cargo tool name" \
   bash "${test_root}/scripts/cargo-tool-version.sh" '../cargo-vet'
 expect_failure "Cargo tool version reports missing entry" 1 "Could not find absent" \

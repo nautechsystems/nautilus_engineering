@@ -107,6 +107,7 @@ case "$command_name" in
     lock="$(dirname "$manifest")/Cargo.lock"
     tmp="${lock}.tmp"
     if ! awk -v crate="$crate" -v current="$current" -v precise="$precise" '
+      { sub(/\r$/, "") }
       /^\[\[package\]\]/ { name="" }
       /^name = "/ {
         name=$0
@@ -422,10 +423,54 @@ printf 'serde 1.1.0 %s\n' "$fresh_date" > "$fixture"
 write_lock "serde" "1.1.0" "0.1.0"
 expect "configured zero diff context cannot hide a fresh crate" 1 "within the 3-day cooldown"
 
+setup_repo diff-options-environment
+printf 'serde 1.1.0 %s\n' "$fresh_date" > "$fixture"
+write_lock "serde" "1.1.0" "0.1.0"
+GIT_DIFF_OPTS=--unified=0 expect "GIT_DIFF_OPTS cannot hide a fresh crate" 1 \
+  "- serde 1.1.0 (published ${fresh_date})"
+
+# An untracked lockfile has no diff against the base, so the diff check treats
+# every version it resolves as new.
+setup_repo untracked-lock
+printf 'rand 0.9.0 %s\n' "$fresh_date" > "$fixture"
+mkdir -p "${repo}/tools"
+git -C "$repo" mv Cargo.lock tools/Cargo.lock
+git -C "$repo" commit --quiet -m "move the tracked lock"
+write_lock "rand" "0.9.0" "0.1.0"
+expect "untracked lock selected for a diff check is fully checked" 1 \
+  "- rand 0.9.0 (published ${fresh_date})" --lock Cargo.lock
+
+# Git for Windows checks out CRLF lockfiles when core.autocrlf is enabled.
+setup_repo crlf-lock
+git -C "$repo" config core.autocrlf true
+printf 'serde 1.1.0 %s\n' "$fresh_date" > "$fixture"
+write_lock "serde" "1.1.0" "0.1.0"
+awk '{ printf "%s\r\n", $0 }' "${repo}/Cargo.lock" > "${repo}/Cargo.lock.crlf"
+mv "${repo}/Cargo.lock.crlf" "${repo}/Cargo.lock"
+expect "CRLF working lock cannot hide a fresh crate" 1 "- serde 1.1.0 (published ${fresh_date})"
+expect "full check reads a CRLF working lock" 1 "- serde 1.1.0 (published ${fresh_date})" --all
+printf 'serde 1.1.0 %s\n' "$old_date" > "$fixture"
+expect "full check accepts an old crate in a CRLF working lock" 0 \
+  "OK: all 1 bumped crate(s) are at least 3 days old." --all
+
 setup_repo alternate-registry
 : > "$fixture"
 write_lock "serde" "1.1.0" "0.1.0" "registry+https://packages.example.invalid/index" ""
 expect "alternate registry versions fail closed" 1 "unsupported registry sources"
+
+# Cargo records an alternate sparse registry without the `registry+` prefix.
+setup_repo alternate-sparse-registry
+: > "$fixture"
+write_lock "serde" "1.1.0" "0.1.0" "sparse+https://packages.example.invalid/index/" ""
+expect "alternate sparse registry versions fail closed" 1 \
+  "serde 1.1.0 in Cargo.lock: sparse+https://packages.example.invalid/index/"
+expect "full check rejects an alternate sparse registry version" 1 \
+  "serde 1.1.0 in Cargo.lock: sparse+https://packages.example.invalid/index/" --all
+
+setup_repo crates-io-sparse-index
+printf 'serde 1.1.0 %s\n' "$fresh_date" > "$fixture"
+write_lock "serde" "1.1.0" "0.1.0" "sparse+https://index.crates.io/" ""
+expect "crates.io sparse index versions are checked" 1 "- serde 1.1.0 (published ${fresh_date})"
 
 setup_repo duplicate-registry-identity
 write_lock "serde" "1.1.0" "0.1.0" "registry+https://packages.example.invalid/index" ""
@@ -536,6 +581,18 @@ write_lock "serde" "1.1.0" "0.1.0"
 expect "fix prefers the pre-update snapshot version" 0 \
   "serde 1.1.0 -> 1.0.5 (Cargo.lock)" --fix --snapshot-dir snapshot
 
+setup_repo snapshot-crlf
+printf 'serde 1.0.5 %s\nserde 1.1.0 %s\n' "$old_date" "$fresh_date" > "$fixture"
+write_lock "serde" "1.0.5" "0.1.0"
+mkdir -p "${repo}/snapshot"
+cp "${repo}/Cargo.lock" "${repo}/snapshot/Cargo.lock"
+write_lock "serde" "1.1.0" "0.1.0"
+awk '{ printf "%s\r\n", $0 }' "${repo}/Cargo.lock" > "${repo}/Cargo.lock.crlf"
+mv "${repo}/Cargo.lock.crlf" "${repo}/Cargo.lock"
+: > "$cargo_log"
+expect "fix compares a CRLF working lock with its LF snapshot" 0 \
+  "serde 1.1.0 -> 1.0.5 (Cargo.lock)" --fix --snapshot-dir snapshot
+
 # A fresh violation already present in the snapshot still falls back to the
 # committed prior version rather than accepting the violation unchanged.
 setup_repo snapshot-existing-fresh
@@ -561,6 +618,18 @@ write_lock "serde" "1.1.0" "0.1.0"
 : > "$cargo_log"
 expect "fix detects an update hidden by the HEAD comparison" 0 \
   "serde 1.1.0 -> 1.0.0 (Cargo.lock)" --fix --snapshot-dir snapshot
+
+setup_repo snapshot-unreadable
+printf 'serde 1.0.0 %s\nserde 1.1.0 %s\n' "$old_date" "$fresh_date" > "$fixture"
+mkdir -p "${repo}/snapshot"
+cp "${repo}/Cargo.lock" "${repo}/snapshot/Cargo.lock"
+write_lock "serde" "1.1.0" "0.1.0"
+chmod 000 "${repo}/snapshot/Cargo.lock"
+# A superuser and Git Bash can still read the file, so the failure cannot occur there.
+if [[ ! -r "${repo}/snapshot/Cargo.lock" ]]; then
+  expect "fix stops when the snapshot cannot be read" 2 \
+    "Could not compare Cargo.lock with its pre-update snapshot" --fix --snapshot-dir snapshot
+fi
 
 setup_repo fresh-allowed-no-audit
 printf 'serde 1.1.0 %s\n' "$fresh_date" > "$fixture"
@@ -668,6 +737,17 @@ expect "lookup identifies the requested crate and URL" 1 \
   "Looking up serde 1.1.0: https://crates.io/api/v1/crates/serde/1.1.0"
 expect "lookup summary includes curl exit status" 1 \
   "serde 1.1.0: registry request failed (curl exit 22, https://crates.io/api/v1/crates/serde/1.1.0)"
+expect "diff check lookup failure names the hook bypass" 1 \
+  "  Retry with the registry reachable, or use SKIP=cargo-cooldown to bypass the gate."
+status=0
+output="$(run_check --all)" || status=$?
+if [[ "$status" == 1 && "$output" == *$'\n  Retry with the registry reachable.' &&
+  "$output" != *"SKIP=cargo-cooldown"* ]]; then
+  printf 'ok   full check lookup failure omits the hook bypass\n'
+else
+  printf 'FAIL full check lookup hint: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
 
 # The gate must work where GNU date is unavailable, as on macOS.
 setup_repo bsd-date
@@ -729,8 +809,13 @@ expect "binary attributes cannot hide a fresh crate" 1 "within the 3-day cooldow
 setup_repo invalid-days
 expect "zero-day window is rejected" 2 "Cooldown days must be an integer" --days 0
 expect "empty explicit window is rejected" 2 "Cooldown days must be an integer" --days ""
+expect "leading-zero window is rejected" 2 \
+  "Cooldown days must be an integer from 1 to 365 without leading zeros, received: 010" --days 010
 expect "oversized timeout is rejected" 2 "Request timeout must be an integer" --timeout 301
-expect "missing option value is a usage error" 2 "--days requires a value" --days
+expect "leading-zero timeout is rejected" 2 \
+  "Request timeout must be an integer from 1 to 300 without leading zeros, received: 08" --timeout 08
+expect "missing option value is a usage error" 2 "--days requires a value
+Usage: scripts/check-cargo-cooldown.sh" --days
 
 setup_repo missing-days
 printf '[workspace]\nmembers = []\n' > "${repo}/Cargo.toml"
@@ -866,8 +951,8 @@ write_db "serde|1.0.0|2099-01-01T00:00:00Z"
 : > "$curl_log"
 status=0
 output="$(run_check)" || status=$?
-if [[ "$status" == 0 && "$output" == *"No new registry crate versions vs HEAD."* &&
-  "$output" != *"disagree"* ]] && ! grep -q . "$curl_log"; then
+if [[ "$status" == 0 && "$output" == "No new registry crate versions vs HEAD." ]] &&
+  ! grep -q . "$curl_log"; then
   printf 'ok   seeded unchanged dates are trusted without a registry check\n'
 else
   printf 'FAIL seeded database trust: exit %s\n%s\n' "$status" "$output" >&2
@@ -1199,6 +1284,34 @@ else
   failures=$((failures + 1))
 fi
 
+# A lock without registry packages has nothing to check or record.
+setup_repo db-record-no-registry
+cat > "${repo}/Cargo.lock" << 'LOCK'
+version = 4
+
+[[package]]
+name = "nautilus-core"
+version = "0.1.0"
+LOCK
+: > "$fixture"
+status=0
+output="$(run_check --all)" || status=$?
+if [[ "$status" == 0 && "$output" == "No resolved registry crate versions" ]]; then
+  printf 'ok   full check without registry versions reports no checked versions\n'
+else
+  printf 'FAIL full check without registry versions: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+status=0
+output="$(run_check --update-db)" || status=$?
+if [[ "$status" == 0 && ! -e "${repo}/.supply-chain/crate-dates.json" &&
+  "$output" == $'No resolved registry crate versions\nCooldown database already matches the resolved registry versions' ]]; then
+  printf 'ok   update-db without registry versions reconciles the database once\n'
+else
+  printf 'FAIL update-db without registry versions: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
 setup_repo db-prune
 write_db "serde|1.0.0|$old_date" "serde|1.0.99|$old_date"
 printf 'serde 1.0.0 %s\n' "$old_date" > "$fixture"
@@ -1275,7 +1388,8 @@ expect "empty database path is rejected" 2 "--db requires a path" --db ""
 setup_repo bad-argument
 status=0
 output="$(run_check --nonsense)" || status=$?
-if [[ "$status" == 2 && "$output" == *"Unknown argument"* ]]; then
+if [[ "$status" == 2 && "$output" == "Unknown argument: --nonsense
+Usage: scripts/check-cargo-cooldown.sh "* ]]; then
   printf 'ok   unknown argument exits 2\n'
 else
   printf 'FAIL unknown argument: exit %s\n%s\n' "$status" "$output" >&2

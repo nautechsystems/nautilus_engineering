@@ -43,6 +43,14 @@ source = "sync/check-synced-files.bash"
 target = "scripts/check-nautilus-engineering-sync.bash"
 executable = true
 profiles = ["sync"]
+
+[[artifact]]
+id = "fixed-config"
+source = "config/base.txt"
+target = "config/fixed.txt"
+target_fixed = true
+executable = false
+profiles = ["fixed"]
 TOML
 
 git -C "$source_repo" init --quiet
@@ -70,9 +78,10 @@ failures=0
 status=0
 output=$(bash "$SYNC_SCRIPT" --source "$source_repo" list) || status=$?
 if [[ "$status" == 0 && "$output" == *"base-config"* && "$output" == *"sync-check"* ]] &&
-  grep -Eq '^  base-config +config/base.txt +base$' <<< "$output" &&
-  grep -Eq '^  sync-check +scripts/check-nautilus-engineering-sync.bash +sync$' <<< "$output"; then
-  printf 'ok   list reports committed profiles and artifacts\n'
+  grep -Eq '^  base-config +config/base.txt +no +base$' <<< "$output" &&
+  grep -Eq '^  sync-check +scripts/check-nautilus-engineering-sync.bash +no +sync$' <<< "$output" &&
+  grep -Eq '^  fixed-config +config/fixed.txt +yes +fixed$' <<< "$output"; then
+  printf 'ok   list reports committed profiles, artifacts, and fixed targets\n'
 else
   printf 'FAIL list: exit %s\n%s\n' "$status" "$output" >&2
   failures=$((failures + 1))
@@ -113,6 +122,26 @@ else
   failures=$((failures + 1))
 fi
 rmdir "${consumer}/.nautilus-engineering.sync-lock"
+
+usage="Usage: check-nautilus-engineering-sync.bash [--staged] [--lock PATH]"
+unknown_argument_status=0
+missing_value_status=0
+unknown_argument_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash --unknown 2>&1 > /dev/null) ||
+  unknown_argument_status=$?
+missing_value_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash --lock 2>&1 > /dev/null) ||
+  missing_value_status=$?
+if [[ "$unknown_argument_status" == 2 &&
+  "$unknown_argument_output" == "Unknown argument: --unknown"$'\n'"$usage" &&
+  "$missing_value_status" == 2 &&
+  "$missing_value_output" == "--lock requires a value"$'\n'"$usage" ]]; then
+  printf 'ok   checker reports usage on standard error for invalid arguments\n'
+else
+  printf 'FAIL checker usage: %s %s\n%s\n%s\n' "$unknown_argument_status" \
+    "$missing_value_status" "$unknown_argument_output" "$missing_value_output" >&2
+  failures=$((failures + 1))
+fi
 
 git -C "$consumer" add -A
 git -C "$consumer" update-index --chmod=+x scripts/check-nautilus-engineering-sync.bash
@@ -182,6 +211,7 @@ git_status=0
 case_status=0
 parent_status=0
 windows_status=0
+windows_space_status=0
 reserved_output=$(bash "$SYNC_SCRIPT" --source "$source_repo" vendor \
   --consumer "$consumer" --artifact base-config \
   --target base-config=.nautilus-engineering.lock 2>&1) || reserved_status=$?
@@ -197,17 +227,23 @@ parent_output=$(bash "$SYNC_SCRIPT" --source "$source_repo" vendor \
 windows_output=$(bash "$SYNC_SCRIPT" --source "$source_repo" vendor \
   --consumer "$consumer" --artifact base-config \
   --target base-config=CON.txt 2>&1) || windows_status=$?
+windows_space_output=$(bash "$SYNC_SCRIPT" --source "$source_repo" vendor \
+  --consumer "$consumer" --artifact base-config \
+  --target 'base-config=nul .txt' 2>&1) || windows_space_status=$?
 if [[ "$reserved_status" == 2 && "$reserved_output" == *"overlaps reserved path"* &&
   "$git_status" == 2 && "$git_output" == *"reserved path component"* &&
   "$case_status" == 2 && "$case_output" == *"targets overlap"* &&
   "$parent_status" == 2 && "$parent_output" == *"targets overlap"* &&
-  "$windows_status" == 2 && "$windows_output" == *"reserved path component"* ]] &&
+  "$windows_status" == 2 && "$windows_output" == *"reserved path component"* &&
+  "$windows_space_status" == 2 &&
+  "$windows_space_output" == *"reserved path component: nul .txt"* ]] &&
   [[ ! -e "${consumer}/.nautilus-engineering.syncing" ]]; then
   printf 'ok   unsafe, reserved, colliding, and aliased targets fail before replacement\n'
 else
-  printf 'FAIL target validation: %s %s %s %s %s\n%s\n%s\n%s\n%s\n%s\n' \
+  printf 'FAIL target validation: %s %s %s %s %s %s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
     "$reserved_status" "$git_status" "$case_status" "$parent_status" "$windows_status" \
-    "$reserved_output" "$git_output" "$case_output" "$parent_output" "$windows_output" >&2
+    "$windows_space_status" "$reserved_output" "$git_output" "$case_output" \
+    "$parent_output" "$windows_output" "$windows_space_output" >&2
   failures=$((failures + 1))
 fi
 
@@ -252,6 +288,44 @@ if [[ "$status" == 2 && "$output" == *"existing sync lock contains a reserved pa
   printf 'ok   vendor rejects a malformed prior lock before replacement\n'
 else
   printf 'FAIL malformed prior lock: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+cp "$lock_backup" "${consumer}/.nautilus-engineering.lock"
+
+awk '{ if ($1 == "revision") { print "revision = \"0123abc\""; next } print }' \
+  "$lock_backup" > "${consumer}/.nautilus-engineering.lock"
+short_revision_status=0
+short_revision_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash 2>&1) || short_revision_status=$?
+awk '{ if ($1 == "manifest_sha256") { print "manifest_sha256 = \"4567def\""; next } print }' \
+  "$lock_backup" > "${consumer}/.nautilus-engineering.lock"
+short_manifest_status=0
+short_manifest_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash 2>&1) || short_manifest_status=$?
+awk '{ if ($1 == "sha256" && !changed) { print "sha256 = \"89abcde\""; changed=1; next } print }' \
+  "$lock_backup" > "${consumer}/.nautilus-engineering.lock"
+short_hash_status=0
+short_hash_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash 2>&1) || short_hash_status=$?
+awk '{ if ($1 == "path" && !changed) { print "path = \"aux .txt\""; changed=1; next } print }' \
+  "$lock_backup" > "${consumer}/.nautilus-engineering.lock"
+alias_entry_status=0
+alias_entry_output=$(cd "$consumer" &&
+  bash scripts/check-nautilus-engineering-sync.bash 2>&1) || alias_entry_status=$?
+if [[ "$short_revision_status" == 2 &&
+  "$short_revision_output" == "Sync lock has an invalid revision" &&
+  "$short_manifest_status" == 2 &&
+  "$short_manifest_output" == "Sync lock has an invalid manifest hash" &&
+  "$short_hash_status" == 2 &&
+  "$short_hash_output" == "Invalid sync lock entry: scripts/check-nautilus-engineering-sync.bash" &&
+  "$alias_entry_status" == 2 &&
+  "$alias_entry_output" == "Invalid sync lock entry: aux .txt" ]]; then
+  printf 'ok   checker rejects truncated hashes and a device-name alias path\n'
+else
+  printf 'FAIL hash length and alias checks: %s %s %s %s\n%s\n%s\n%s\n%s\n' \
+    "$short_revision_status" "$short_manifest_status" "$short_hash_status" \
+    "$alias_entry_status" "$short_revision_output" "$short_manifest_output" \
+    "$short_hash_output" "$alias_entry_output" >&2
   failures=$((failures + 1))
 fi
 cp "$lock_backup" "${consumer}/.nautilus-engineering.lock"
@@ -537,7 +611,9 @@ for fixed_artifact in \
   cargo-tool-version \
   cargo-cooldown-check \
   cargo-dependency-update \
+  no-build-package-check \
   osv-scanner-install \
+  rust-toolchain-version \
   tool-version \
   uv-version; do
   status=0

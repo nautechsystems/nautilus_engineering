@@ -71,11 +71,12 @@ case "$url" in
     version="$(latest_version pypi "$package")"
     released="$(latest_released pypi "$package")"
     [[ -n "$version" && -n "$released" ]] || exit 22
-    releases=$(line pypi "$package" | awk '{
+    releases=$(line pypi "$package" | awk -v yanked="${FAKE_PYPI_YANKED:-}" '{
       printf "{"
       separator = ""
       for (i = 3; i <= NF; i += 2) {
-        printf "%s\"%s\":[{\"upload_time_iso_8601\":\"%s\"}]", separator, $i, $(i + 1)
+        printf "%s\"%s\":[{\"upload_time_iso_8601\":\"%s\",\"yanked\":%s}]", \
+          separator, $i, $(i + 1), (($i == yanked) ? "true" : "false")
         separator = ","
       }
       printf "}"
@@ -285,7 +286,7 @@ expect_report "all pins current across every release source" 0 \
   "5d 12h" \
   "All 5 tool pin(s) match their latest upstream releases"
 expect_absent "current report has no outdated flag" "** OUTDATED"
-expect_absent "current pins have no upgradeable flag" "** UPGRADEABLE"
+expect_absent "current pins have no upgradable flag" "** UPGRADABLE"
 expect_absent "redirected report has no ANSI colors" $'\033['
 
 write_fixture 1.3.0 "$recent_release" "1.2.3 $older_release"
@@ -324,7 +325,7 @@ expect_report "newest past-cooldown release is the upgrade target" 1 \
   "1d 12h  ** RECENT" \
   $'\n                                                 1.2.11' \
   $'\n                                                 1.2.10' \
-  "5d 12h  ** UPGRADEABLE" \
+  "5d 12h  ** UPGRADABLE" \
   $'\n\nUpgradable pins (1): newest release past its cooldown' \
   "alpha 1.2.3 -> 1.2.11 (latest 1.3.0 within cooldown)"
 expect_absent "target report has no hold section" "Cooldown holds"
@@ -336,7 +337,7 @@ else
 fi
 
 release_statuses=$(printf '%s\n' "$output" | awk '$1 ~ /^1\.2\.(12|11|10)$/ { print $1, $NF }')
-if [[ "$release_statuses" == $'1.2.12 12h\n1.2.11 UPGRADEABLE\n1.2.10 UPGRADEABLE' ]]; then
+if [[ "$release_statuses" == $'1.2.12 12h\n1.2.11 UPGRADABLE\n1.2.10 UPGRADABLE' ]]; then
   printf 'ok   %s\n' "each intermediate release is labeled only after its cooldown"
 else
   printf 'FAIL %s\n%s\n' "intermediate release statuses" "$output" >&2
@@ -360,7 +361,7 @@ pty.spawn(["bash", sys.argv[1]])
 PY_UPGRADE
   )
   if [[ "$color_mode" == enabled ]]; then
-    if [[ "$output" == *"${green}  5d 12h  ** UPGRADEABLE${reset}"* ]]; then
+    if [[ "$output" == *"${green}  5d 12h  ** UPGRADABLE${reset}"* ]]; then
       printf 'ok   %s\n' "eligible intermediate releases have green age and status"
     else
       printf 'FAIL %s\n%s\n' "eligible intermediate release colors" "$output" >&2
@@ -368,10 +369,10 @@ PY_UPGRADE
     fi
   else
     expect_absent "NO_COLOR disables terminal colors" $'\033['
-    if [[ "$output" == *"5d 12h  ** UPGRADEABLE"* ]]; then
-      printf 'ok   %s\n' "NO_COLOR preserves upgradeable labels"
+    if [[ "$output" == *"5d 12h  ** UPGRADABLE"* ]]; then
+      printf 'ok   %s\n' "NO_COLOR preserves upgradable labels"
     else
-      printf 'FAIL %s\n%s\n' "NO_COLOR upgradeable labels" "$output" >&2
+      printf 'FAIL %s\n%s\n' "NO_COLOR upgradable labels" "$output" >&2
       failures=$((failures + 1))
     fi
   fi
@@ -384,7 +385,7 @@ expect_report "hold lists every newer release between pin and latest" 0 \
   $'\n                                                 1.2.9' \
   "alpha 1.2.3 -> 1.3.0 (1d 12h within cooldown)"
 expect_absent "hold between rows omit the tool name" $'\nalpha                tool           1.2.3        1.2.11'
-expect_absent "recent intermediate releases are not upgradeable" "** UPGRADEABLE"
+expect_absent "recent intermediate releases are not upgradable" "** UPGRADABLE"
 
 write_fixture
 sed "s|^pypi beta 2.0.0 .*|pypi beta 2.1.0 ${recent_release} 2.0.9 ${older_release} 2.0.5 ${mature_release}|" \
@@ -395,6 +396,18 @@ expect_report "pypi history yields the upgrade target" 1 \
   $'\n                                                 2.0.5' \
   "beta 2.0.0 -> 2.0.5 (latest 2.1.0 within cooldown)"
 expect_absent "Python target excludes releases between three and seven days" "beta 2.0.0 -> 2.0.9"
+
+write_fixture
+sed "s|^pypi beta 2.0.0 .*|pypi beta 2.1.0 ${recent_release} 2.0.7 ${mature_release} 2.0.5 ${mature_release}|" \
+  "$fixture" > "${fixture}.tmp"
+mv "${fixture}.tmp" "$fixture"
+export FAKE_PYPI_YANKED=2.0.7
+expect_report "yanked PyPI release is not the upgrade target" 1 \
+  "beta                 python         2.0.0        2.1.0" \
+  $'\n                                                 2.0.5' \
+  "beta 2.0.0 -> 2.0.5 (latest 2.1.0 within cooldown)"
+expect_absent "yanked PyPI release is not listed" $'\n                                                 2.0.7'
+unset FAKE_PYPI_YANKED
 
 write_catalog
 write_fixture
@@ -436,8 +449,8 @@ pty.spawn(["bash", sys.argv[1]])
 PY_COLOR
 )
 if [[ "$output" == *"${orange}  5d 12h"* &&
-  "$output" == *"${green}  5d 12h  ** UPGRADEABLE${reset}"* ]]; then
-  printf 'ok   %s\n' "Python package at five days is orange while native tool is upgradeable"
+  "$output" == *"${green}  5d 12h  ** UPGRADABLE${reset}"* ]]; then
+  printf 'ok   %s\n' "Python package at five days is orange while native tool is upgradable"
 else
   printf 'FAIL %s\n%s\n' "per-kind terminal colors" "$output" >&2
   failures=$((failures + 1))
@@ -480,12 +493,12 @@ TOML
       expect_report "$boundary_name $boundary_kind holds one second before $boundary_days days" 0 \
         "Cooldown holds (1): every newer release is within its cooldown"
       expect_absent "boundary hold has no upgrade" "Upgradable pins"
-      expect_absent "boundary hold has no upgradeable flag" "** UPGRADEABLE"
+      expect_absent "boundary hold has no upgradable flag" "** UPGRADABLE"
     else
       expect_report "$boundary_name $boundary_kind allows a release at exactly $boundary_days days" 1 \
         "Upgradable pins (1): newest release past its cooldown" \
         "$boundary_name 2.0.0 -> 2.1.0" \
-        "${boundary_days}d  0h  ** UPGRADEABLE"
+        "${boundary_days}d  0h  ** UPGRADABLE"
       expect_absent "eligible boundary has no hold" "Cooldown holds"
     fi
   done
@@ -507,7 +520,7 @@ sed "s|^npm gamma 0.11.0.1 .*|npm gamma 0.12.0 ${older_release} 0.13.0 ${older_r
 mv "${fixture}.tmp" "$fixture"
 expect_report "eligible npm latest is labeled when a higher upgrade target exists" 1 \
   "gamma                tool           0.11.0.1     0.12.0" \
-  "5d 12h  ** UPGRADEABLE" \
+  "5d 12h  ** UPGRADABLE" \
   "gamma 0.11.0.1 -> 0.13.0 (latest 0.12.0)"
 expect_absent "eligible npm latest is not outdated" "** OUTDATED"
 
@@ -565,7 +578,7 @@ expect_report "pin ahead of upstream is a mismatch" 1 \
   "Pin mismatches (1): latest upstream release is not newer than the pin" \
   "alpha 1.2.3 (latest 1.1.0 is not newer)"
 expect_absent "mismatch is not a cooldown hold" "Cooldown holds"
-expect_absent "mismatched pin is not upgradeable" "** UPGRADEABLE"
+expect_absent "mismatched pin is not upgradable" "** UPGRADABLE"
 
 write_fixture
 sed "s|^pypi beta 2.0.0 .*|pypi beta 2.0.0rc1 ${mature_release} 2.0.5 ${mature_release}|" \
@@ -607,7 +620,7 @@ FIXTURE
 expect_report "failed tag date fails the target lookup" 1 \
   "epsilon              tool           0.10.0       0.11.0" \
   $'\n                                                 0.10.3' \
-  "5d 12h  ** UPGRADEABLE" \
+  "5d 12h  ** UPGRADABLE" \
   "FAIL: failed release lookups (1)" \
   "epsilon: upgrade-target lookup failed at github-tags:example/epsilon"
 expect_absent "failed tag lookup does not claim an upgrade target" "Upgradable pins"
@@ -636,10 +649,10 @@ fi
 
 write_fixture 1.3.0 "$older_release"
 expect_report "differing pin past the cooldown can be upgraded" 1 \
-  "5d 12h  ** UPGRADEABLE" \
+  "5d 12h  ** UPGRADABLE" \
   "Upgradable pins (1): newest release past its cooldown" \
   "alpha 1.2.3 -> 1.3.0"
-expect_absent "upgradeable report has no recent flag" "** RECENT"
+expect_absent "upgradable report has no recent flag" "** RECENT"
 
 sed "s|^pypi beta 2.0.0 .*|pypi beta 2.1.0 ${mature_release}|" \
   "$fixture" > "${fixture}.tmp"
@@ -669,15 +682,32 @@ else
 fi
 
 status=0
-output=$(PATH="${fake_bin}:$PATH" COOLDOWN_DAYS=soon \
+output=$(PATH="${fake_bin}:$PATH" COOLDOWN_DAYS=0 \
   bash "${test_root}/scripts/check-tool-updates.bash" 2>&1) ||
   status=$?
-if [[ "$status" == 2 && "$output" == *"COOLDOWN_DAYS must be a non-negative integer: soon"* ]]; then
-  printf 'ok   %s\n' "invalid cooldown window is a usage error"
+if [[ "$status" == 1 &&
+  "$output" == *"Cooldowns: Python packages and uv 0 days; other tools 0 days"* &&
+  "$output" == *"alpha 1.2.3 -> 1.3.0"* ]]; then
+  printf 'ok   %s\n' "zero-day cooldown window is accepted"
 else
-  printf 'FAIL %s: exit %s\n%s\n' "invalid cooldown window is a usage error" "$status" "$output" >&2
+  printf 'FAIL %s: exit %s\n%s\n' "zero-day cooldown window is accepted" "$status" "$output" >&2
   failures=$((failures + 1))
 fi
+
+for invalid_cooldown in soon 08 010; do
+  status=0
+  output=$(PATH="${fake_bin}:$PATH" COOLDOWN_DAYS="$invalid_cooldown" \
+    bash "${test_root}/scripts/check-tool-updates.bash" 2>&1) ||
+    status=$?
+  expected="Error: COOLDOWN_DAYS must be a non-negative integer without leading zeros: $invalid_cooldown"
+  if [[ "$status" == 2 && "$output" == "$expected" ]]; then
+    printf 'ok   %s\n' "invalid cooldown window $invalid_cooldown is a usage error"
+  else
+    printf 'FAIL %s: exit %s\n%s\n' "invalid cooldown window $invalid_cooldown is a usage error" \
+      "$status" "$output" >&2
+    failures=$((failures + 1))
+  fi
+done
 
 write_catalog
 write_fixture

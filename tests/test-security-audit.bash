@@ -498,6 +498,28 @@ else
   failures=$((failures + 1))
 fi
 
+cat > "${fixture}/borrowed-store.toml" << 'TOML'
+version = 1
+
+[[cargo.vet]]
+manifest = "fuzz/Cargo.toml"
+store = "supply-chain"
+
+[osv]
+lockfiles = ["Cargo.lock"]
+TOML
+: > "$command_log"
+status=0
+output=$(run_audit run --config borrowed-store.toml 2>&1) || status=$?
+if [[ "$status" == 1 && "$output" == *"1 audit step(s) failed"* &&
+  "$output" == *"- cargo vet fuzz/Cargo.toml failed: JSONDecodeError"* ]] &&
+  grep -Fqx "osv|${fixture_log}|scan source --lockfile=Cargo.lock" "$command_log"; then
+  printf 'ok   unreadable borrowed-store metadata is aggregated after later surfaces run\n'
+else
+  printf 'FAIL borrowed-store metadata: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
 : > "$command_log"
 status=0
 output=$(FAKE_CARGO_AUDIT_VERSION=0.21.0 run_audit check-tools 2>&1) || status=$?
@@ -633,6 +655,47 @@ if [[ "$status" == 1 && "$output" == *"must enable at least one audit"* ]]; then
   printf 'ok   disabled Node policy fails validation\n'
 else
   printf 'FAIL disabled Node policy: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+for version in true 1.0 '"1"' 2; do
+  printf 'version = %s\n\n[[node]]\nproject = "web"\n' "$version" > "${fixture}/version.toml"
+  status=0
+  output=$(run_audit validate --config version.toml 2>&1) || status=$?
+  if [[ "$status" == 1 && "$output" == *"version.toml: version must be 1" ]]; then
+    printf 'ok   policy version %s fails validation\n' "$version"
+  else
+    printf 'FAIL policy version %s: exit %s\n%s\n' "$version" "$status" "$output" >&2
+    failures=$((failures + 1))
+  fi
+done
+
+cat > "${fixture}/duplicate-lockfile.toml" << 'TOML'
+version = 1
+
+[osv]
+lockfiles = ["Cargo.lock", "./Cargo.lock"]
+TOML
+status=0
+output=$(run_audit validate --config duplicate-lockfile.toml 2>&1) || status=$?
+if [[ "$status" == 1 &&
+  "$output" == "Security audit failed: osv.lockfiles contains a duplicate" ]]; then
+  printf 'ok   lockfile aliases of one path fail validation\n'
+else
+  printf 'FAIL duplicate lockfile: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+# The octal bytes spell 3.12 in UTF-8 fullwidth digits
+printf 'version = 1\n\n[[python]]\nproject = "python"\npython = "%s"\n' \
+  "$(printf '\357\274\223.\357\274\221\357\274\222')" > "${fixture}/python-version.toml"
+status=0
+output=$(run_audit validate --config python-version.toml 2>&1) || status=$?
+if [[ "$status" == 1 &&
+  "$output" == "Security audit failed: python[0].python must be a major.minor version" ]]; then
+  printf 'ok   non-ASCII Python version digits fail validation\n'
+else
+  printf 'FAIL Python version digits: exit %s\n%s\n' "$status" "$output" >&2
   failures=$((failures + 1))
 fi
 

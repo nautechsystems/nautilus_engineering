@@ -111,8 +111,19 @@ The report lists each pin with its kind, latest release, release UTC timestamp, 
 release is still within its cooldown, subsequent rows list each newer release between the pin and the latest
 release.
 
-In a terminal, release colors show age:
+A flag after the age marks each row that needs attention:
 
+| Flag            | Row                    | Condition                                                                                    |
+| --------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `** RECENT`     | Pin                    | The latest release differs from the pin and is within the cooldown                           |
+| `** UPGRADABLE` | Pin or a newer release | The release is newer than the pin and past the cooldown                                      |
+| `** OUTDATED`   | Pin                    | The latest release differs from the pin, is past the cooldown, and is not newer than the pin |
+
+A pin row has no flag when its upgrade-target lookup fails. The summary lists the failed lookup.
+
+In a terminal, colors show each release's flag and age unless `NO_COLOR` is set:
+
+- Green: flagged `** UPGRADABLE`.
 - Red: less than a day old.
 - Orange: at least a day old and still within the cooldown.
 - Uncolored: older releases.

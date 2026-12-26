@@ -97,11 +97,11 @@ if ((pipeline_status[0] > 1 || pipeline_status[1] > 1 ||
 fi
 
 if [[ ! -s "$USES_LINES" ]]; then
-  echo "No GitHub Action SHAs found."
+  echo "No GitHub Action SHAs found"
   exit "$FAILED"
 fi
 
-for required in curl jq; do
+for required in git curl jq; do
   if ! command -v "$required" > /dev/null; then
     printf 'Required command not on PATH: %s (install it before checking Action releases)\n' "$required" >&2
     exit 2
@@ -129,8 +129,9 @@ while IFS= read -r line; do
   printf 'Checking %s (%s): ' "$REPO_WITH_PATH" "$TAG"
 
   URL="https://github.com/$REPO.git"
-  if ! REMOTE_OUT=$(git ls-remote "$URL" "refs/tags/$TAG" "refs/tags/$TAG^{}" 2> /dev/null) ||
-    [[ -z "$REMOTE_OUT" ]]; then
+  if ! REMOTE_OUT=$(
+    GIT_TERMINAL_PROMPT=0 git ls-remote "$URL" "refs/tags/$TAG" "refs/tags/$TAG^{}" 2> /dev/null
+  ) || [[ -z "$REMOTE_OUT" ]]; then
     echo "FAILED (tag not found or repository inaccessible)"
     FAILED=1
     continue

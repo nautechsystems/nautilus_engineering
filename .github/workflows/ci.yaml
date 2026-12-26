@@ -105,9 +105,7 @@ jobs:
         run: bash scripts/ci/lint-files.bash python
 
       - name: Check YAML
-        run: >-
-          yamllint --strict --config-file config/yamllint.yaml
-          .github/workflows/ci.yaml .pre-commit-config.yaml config/yamllint.yaml pre-commit/*.yaml
+        run: bash scripts/ci/lint-files.bash yaml
 
       - name: Check Markdown
         run: bash scripts/ci/lint-files.bash markdown

@@ -288,7 +288,8 @@ fi
 setup_repo invalid-argument
 status=0
 output="$(run_update unexpected)" || status=$?
-if [[ "$status" == 2 && "$output" == *"Unknown argument: unexpected"* ]] &&
+if [[ "$status" == 2 && "$output" == *"Unknown argument: unexpected
+Usage: scripts/update-cargo-dependencies.bash [--lock PATH]..."* ]] &&
   [[ ! -s "$cargo_log" ]] &&
   cmp -s "${repo}/Cargo.lock" "${test_root}/expected-root-invalid-argument.lock"; then
   printf 'ok   invalid arguments fail before changing state\n'

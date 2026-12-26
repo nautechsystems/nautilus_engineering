@@ -69,8 +69,8 @@ report = false
 ```
 
 For a secondary Cargo workspace, Python project, or Node project, add another array entry. For example, a
-Cargo fuzz workspace can name its own manifest, lockfile, deny configuration, and cargo-vet store without
-special cases in the shared runner.
+Cargo fuzz workspace can name its own manifest, lockfile, and deny configuration. It can name its own
+cargo-vet store or [share the root store](#cargo-vet).
 
 ### Cargo audit
 
@@ -96,6 +96,10 @@ default for that workspace.
 The runner always uses `--locked`. Missing or inconsistent local imported-audit state fails. Refresh and
 review remote imports outside the audit gate.
 
+A `store` outside the manifest's directory, such as the root store that a fuzz workspace shares, can hold a
+`[policy.*]` entry for a crate that the workspace's locked dependency graph does not contain. The runner then
+vets against a temporary copy of the store without those entries. The shared store stays unchanged.
+
 ### Python
 
 Each `[[python]]` entry requires `project` and a `python` major and minor version. Optional fields:
@@ -113,8 +117,10 @@ without delay. Vulnerability findings and other errors fail immediately.
 
 ### Node
 
-Each `[[node]]` entry requires `project`. `production = true` gates on `npm audit --omit=dev`.
-`full` accepts:
+Each `[[node]]` entry requires `project`. `production` defaults to `true`, `full` to `off`, and `signatures`
+to `false`.
+
+`production = true` gates on `npm audit --omit=dev`. `full` accepts:
 
 - `off`: skip the full dependency tree.
 - `report`: show full-tree findings without failing the run.
@@ -144,6 +150,13 @@ The installer:
 - Installs stale or missing Cargo tools with exact versions.
 - Uses the checksummed OSV Scanner release installer.
 - Verifies installed versions before it returns.
+- Fails if `osv-scanner` is not on `PATH` or a different version comes first on `PATH`.
+
+The OSV Scanner step reads these environment variables:
+
+- `OSV_SCANNER_PREFIX`: The installation directory. The default is `$HOME/.cargo/bin`. Without this
+  variable, the step is satisfied when the first `osv-scanner` on `PATH` matches.
+- `INSTALL_ATTEMPTS`: The number of download and checksum attempts, in [1, 10]. The default is 5.
 
 Install the central uv version through the consumer's existing uv bootstrap. Node and npm remain part
 of the consumer's runtime toolchain.
@@ -165,6 +178,10 @@ Run each configured dependency audit:
 ```bash
 python3 scripts/security-audit.py run
 ```
+
+The runner uses the directory that contains `scripts/` as the repository root and reads `security-audit.toml`
+from that root. To select another root or policy file, pass `--root PATH` or `--config PATH`. A relative
+`--config` path resolves against the root, and the policy file must stay within the root.
 
 **Version gate**: Tool checks run before dependency commands. A missing or stale scanner stops the run before
 it can produce results from a different scanner release.

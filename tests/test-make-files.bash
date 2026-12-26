@@ -156,7 +156,7 @@ if ! grep -Fx "${repo}/scripts/ci/test-with space.bash" "$MARKER" > /dev/null ||
   failures=$((failures + 1))
 fi
 
-for kind in python shell test action; do
+for kind in python shell test action toml yaml; do
   : > "$MARKER"
   expect_status "$kind listing emits NUL-delimited filenames without running checks" 0 \
     python3 -B "${repo}/scripts/run-make-check.py" --list "$kind" file
@@ -164,7 +164,8 @@ for kind in python shell test action; do
   case "$kind" in
     python) selected="${repo}/module with space.py" ;;
     shell | test) selected="${repo}/scripts/ci/test-with space.bash" ;;
-    action) selected="${repo}/.github/workflows/with space.yaml" ;;
+    action | yaml) selected="${repo}/.github/workflows/with space.yaml" ;;
+    toml) selected="${repo}/tools.toml" ;;
   esac
   "$real_python" - "${test_root}/output" "$selected" << 'PY'
 from pathlib import Path
@@ -177,8 +178,23 @@ assert os.fsencode(sys.argv[2]) in output.split(b"\0")
 PY
 done
 
-expect_status 'Markdown checking requires list mode' 2 \
-  python3 -B "${repo}/scripts/run-make-check.py" markdown file
+usage=$(printf '%s\n' \
+  'Usage: run-make-check.py [--list] {python|shell|test|action} MAKE_VARIABLE_ORIGIN' \
+  '       run-make-check.py --list {markdown|toml|yaml} file')
+for kind in markdown toml yaml; do
+  expect_status "$kind checking requires list mode" 2 \
+    python3 -B "${repo}/scripts/run-make-check.py" "$kind" file
+  if [[ "$(< "${test_root}/output")" != "$usage" ]]; then
+    printf 'FAIL %s checking did not print the usage text\n' "$kind" >&2
+    failures=$((failures + 1))
+  fi
+  expect_status "$kind listing rejects an explicit selection" 2 \
+    python3 -B "${repo}/scripts/run-make-check.py" --list "$kind" 'command line'
+  if [[ "$(< "${test_root}/output")" != "$usage" ]]; then
+    printf 'FAIL %s listing with an explicit selection did not print the usage text\n' "$kind" >&2
+    failures=$((failures + 1))
+  fi
+done
 
 expect_status 'explicit quoted selection preserves spaces' 0 \
   make --no-print-directory -C "$repo" test 'TEST_FILES="tests/test-with space.bash"'

@@ -149,7 +149,7 @@ def validate_path(value: object, label: str) -> str:
             part_folded == ".git"
             or part.startswith("-")
             or part.endswith((".", " "))
-            or part_folded.partition(".")[0] in WINDOWS_DEVICE_NAMES
+            or part_folded.partition(".")[0].rstrip(" ") in WINDOWS_DEVICE_NAMES
         ):
             raise SyncError(f"{label} contains a reserved path component: {value}")
     return value
@@ -652,11 +652,12 @@ def command_list(manifest: Manifest) -> None:
         _write(f"  {profile}")
     _write("\nArtifacts:")
     target_width = max(len(artifact.target) for artifact in manifest.artifacts)
-    _write(f"  {'ID':<28} {'Target':<{target_width}} Profiles")
+    _write(f"  {'ID':<28} {'Target':<{target_width}} {'Fixed':<5} Profiles")
 
     for artifact in manifest.artifacts:
+        fixed = "yes" if artifact.target_fixed else "no"
         memberships = ", ".join(artifact.profiles)
-        _write(f"  {artifact.id:<28} {artifact.target:<{target_width}} {memberships}")
+        _write(f"  {artifact.id:<28} {artifact.target:<{target_width}} {fixed:<5} {memberships}")
 
 
 def command_vendor(

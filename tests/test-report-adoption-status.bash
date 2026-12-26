@@ -149,6 +149,7 @@ expect_absent() {
   fi
 }
 
+short1=${rev1:0:7}
 short2=${rev2:0:7}
 
 expect_report "explicit consumer paths are required" 2 -- \
@@ -158,6 +159,10 @@ expect_absent "missing paths do not scan neighboring directories" "consumer_behi
 expect_report "behind and current consumers report drift" 1 \
   "${test_root}/consumer_behind" "${test_root}/consumer_current" -- \
   "Adoption status for 2 consumer(s) against ${short2}" \
+  "consumer_behind   ${short1}  1 commit(s) behind" \
+  "  changed (1): alpha-standard" \
+  "  unadopted (1): beta-config" \
+  "consumer_current  ${short2}  current" \
   "1 of 2 consumer(s) are behind ${short2}"
 
 expect_report "current consumer alone reports success" 0 \
@@ -193,6 +198,16 @@ write_lock "${test_root}/consumer_side" "$side_rev" alpha-standard
 expect_report "unmerged lock revision is reported" 2 \
   "${test_root}/consumer_side" -- \
   "error: lock revision ${side_rev:0:7} is not an ancestor of HEAD" \
+  "1 consumer report(s) failed"
+
+expect_report "unfetched lock revision is reported" 2 \
+  "${test_root}/consumer_badrev" -- \
+  "consumer_badrev  error: lock revision ddddddd is not in this checkout; fetch before reporting" \
+  "1 consumer report(s) failed"
+
+expect_report "foreign source repository is reported" 2 \
+  "${test_root}/consumer_foreign" -- \
+  "consumer_foreign  error: lock names another source repository: https://github.com/example/other" \
   "1 consumer report(s) failed"
 
 mkdir -p "${test_root}/consumer_empty"

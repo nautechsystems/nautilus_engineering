@@ -7,7 +7,7 @@ trap 'rm -rf "$test_root"' EXIT
 test_root=$(cd "$test_root" && pwd -P)
 fixture="$test_root/repo with spaces"
 mkdir -p "$fixture/scripts/ci" "$fixture/config" "$fixture/sync" "$fixture/tests" \
-  "$test_root/bin" "$test_root/runner/bin" "$test_root/temp"
+  "$fixture/.github/workflows" "$test_root/bin" "$test_root/runner/bin" "$test_root/temp"
 cp "$repo_root/scripts/ci/lint-files.bash" "$fixture/scripts/ci/"
 cp "$repo_root/scripts/run-make-check.py" "$repo_root/scripts/tool-version.sh" "$fixture/scripts/"
 printf '[markdownlint-cli2]\nversion = "7.8.9"\n' > "$fixture/tools.toml"
@@ -16,6 +16,8 @@ printf '# Example\n' > "$fixture/readme with space.md"
 printf '#!/usr/bin/env bash\n' > "$fixture/scripts/script with space.bash"
 printf '#!/usr/bin/env bash\n' > "$fixture/sync/sample.sh"
 printf '#!/usr/bin/env bash\n' > "$fixture/tests/test-example.bash"
+printf 'name: example\n' > "$fixture/.github/workflows/example.yml"
+printf 'value: 29\n' > "$fixture/config/settings with space.yaml"
 touch "$fixture/config/rustfmt.toml" "$fixture/tombi.toml" \
   "$fixture/pyproject.toml" "$fixture/sync/manifest.toml" "$fixture/scripts/check-markdown-tables.py" \
   "$fixture/scripts/format-python.py"
@@ -38,7 +40,7 @@ fi
 exec "$REAL_GIT" "$@"
 BASH
 chmod +x "$test_root/bin/git"
-for tool in shellcheck ruff npx tombi python3; do
+for tool in shellcheck ruff npx tombi yamllint python3; do
   cat > "$test_root/bin/$tool" << 'BASH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -72,7 +74,7 @@ run_lint() {
   [[ -z $(ls -A "$TMPDIR") ]]
 }
 
-for mode in shell python markdown toml; do
+for mode in shell python markdown toml yaml; do
   run_lint 0 "$mode"
   "$real_python" - "$COMMAND_LOG" "$fixture" "$mode" << 'PY'
 from pathlib import Path
@@ -88,8 +90,9 @@ paths = {
     "markdown": ["readme with space.md"],
     "toml": ["config/rustfmt.toml", "pyproject.toml", "sync/manifest.toml",
              "tombi.toml", "tools.toml"],
+    "yaml": [".github/workflows/example.yml", "config/settings with space.yaml"],
 }[mode]
-files = paths if mode == "toml" else [str(root / path) for path in sorted(paths)]
+files = [str(root / path) for path in sorted(paths)]
 commands = {
     "shell": [["shellcheck", *files], ["shfmt", "-d", "-i", "2", "-ci", "-sr", "-ln", "bash", *files]],
     "python": [["ruff", "check", *files], ["ruff", "format", "--check", *files],
@@ -97,6 +100,7 @@ commands = {
     "markdown": [["npx", "--yes", "markdownlint-cli2@7.8.9", "--config", "config/markdownlint.jsonc", *files],
                  ["python3", "-B", "scripts/check-markdown-tables.py", *files]],
     "toml": [["tombi", "format", "--check", *files], ["tombi", "lint", *files]],
+    "yaml": [["yamllint", "--strict", "--config-file", "config/yamllint.yaml", *files]],
 }[mode]
 expected = b"".join(b"\0".join(value.encode() for value in command) + b"\0\0" for command in commands)
 actual = Path(sys.argv[1]).read_bytes()
@@ -124,6 +128,10 @@ PY
       second_tool=tombi
       second_argument=lint
       ;;
+    yaml)
+      first_tool=yamllint
+      second_tool=''
+      ;;
   esac
   FAIL_TOOL="$first_tool" run_lint 37 "$mode"
   "$real_python" - "$COMMAND_LOG" "$test_root/expected" << 'PY'
@@ -134,7 +142,9 @@ actual = Path(sys.argv[1]).read_bytes()
 expected = Path(sys.argv[2]).read_bytes().split(b"\0\0")[0] + b"\0\0"
 assert actual == expected, actual
 PY
-  FAIL_TOOL="$second_tool" FAIL_ARGUMENT="$second_argument" run_lint 37 "$mode"
+  if [[ -n "$second_tool" ]]; then
+    FAIL_TOOL="$second_tool" FAIL_ARGUMENT="$second_argument" run_lint 37 "$mode"
+  fi
   if [[ "$mode" == python ]]; then
     "$real_python" - "$COMMAND_LOG" "$test_root/expected" << 'PYTHON'
 from pathlib import Path
@@ -147,12 +157,10 @@ PYTHON
     FAIL_TOOL=python3 run_lint 37 "$mode"
   fi
   cmp "$COMMAND_LOG" "$test_root/expected"
-  if [[ "$mode" != toml ]]; then
-    FAIL_DISCOVERY=1 run_lint 53 "$mode"
-    [[ ! -s "$COMMAND_LOG" ]]
-    EMPTY_DISCOVERY=1 run_lint 2 "$mode"
-    [[ ! -s "$COMMAND_LOG" ]]
-  fi
+  FAIL_DISCOVERY=1 run_lint 53 "$mode"
+  [[ ! -s "$COMMAND_LOG" ]]
+  EMPTY_DISCOVERY=1 run_lint 2 "$mode"
+  [[ ! -s "$COMMAND_LOG" ]]
   printf 'ok   %s lint preserves filenames and propagates failures\n' "$mode"
 done
 

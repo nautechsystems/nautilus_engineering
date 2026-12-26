@@ -135,6 +135,7 @@ profiles = ["ci"]
 id = "no-build-package-check"
 source = "scripts/check-no-build-packages.sh"
 target = "scripts/check-no-build-packages.sh"
+target_fixed = true
 executable = true
 profiles = ["python"]
 
@@ -174,6 +175,7 @@ profiles = ["cargo", "python", "security", "tool-versions"]
 id = "rust-toolchain-version"
 source = "scripts/rust-toolchain.sh"
 target = "scripts/rust-toolchain.sh"
+target_fixed = true
 executable = true
 profiles = ["cargo", "tool-versions"]
 

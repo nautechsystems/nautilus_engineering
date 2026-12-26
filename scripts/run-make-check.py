@@ -25,12 +25,15 @@ __all__: tuple[str, ...] = ()
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# A kind without a Make variable is list-only and always discovers its files.
 INVENTORIES = {
     "python": ("PYTHON_FILES", ["*.py"], (b".py",)),
     "shell": ("SHELL_FILES", ["scripts", "sync", "tests"], (b".bash", b".sh")),
     "test": ("TEST_FILES", ["tests", "scripts/ci"], (b".bash",)),
     "action": ("ACTION_FILES", [".github"], (b".yaml", b".yml")),
-    "markdown": ("MARKDOWN_FILES", ["*.md"], (b".md",)),
+    "markdown": (None, ["*.md"], (b".md",)),
+    "toml": (None, ["*.toml"], (b".toml",)),
+    "yaml": (None, ["*.yaml", "*.yml"], (b".yaml", b".yml")),
 }
 
 
@@ -41,11 +44,11 @@ def main() -> int:
     if (
         len(arguments) != 2  # noqa: PLR2004 - kind and Make variable origin
         or arguments[0] not in INVENTORIES
-        or (arguments[0] == "markdown" and not list_only)
+        or (INVENTORIES[arguments[0]][0] is None and (not list_only or arguments[1] != "file"))
     ):
         sys.stderr.write(
-            "Usage: run-make-check.py [--list] {python|shell|test|action|markdown} "
-            "MAKE_VARIABLE_ORIGIN\n",
+            "Usage: run-make-check.py [--list] {python|shell|test|action} MAKE_VARIABLE_ORIGIN\n"
+            "       run-make-check.py --list {markdown|toml|yaml} file\n",
         )
         return 2
     try:

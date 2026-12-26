@@ -52,6 +52,9 @@ for source, expected in cases:
         assert result_tokens == original_tokens
         assert format_source(result) == (result, [])
 
+source = "async def poll():\n    prepare()\n    async for item in items:\n        run(item)\n"
+assert format_source(source)[1] == [(3, "Missing blank line above `async for`")]
+
 # Both repositories keep discovery anchored to their own Ruff configuration
 with tempfile.TemporaryDirectory(prefix="nautilus-python-format-") as directory:
     checkout = Path(directory).resolve() / "generated" / "checkout"
@@ -65,11 +68,14 @@ with tempfile.TemporaryDirectory(prefix="nautilus-python-format-") as directory:
         script = str(checkout / "scripts" / formatter.name)
         discovered = SimpleNamespace(returncode=0, stdout=str(selected) + "\n")
         with patch.dict(namespace["_paths"].__globals__, {"__file__": script}):
-            with patch("subprocess.run", return_value=discovered) as run:
-                assert list(namespace["_paths"]([selected])) == [selected]
+            with patch("subprocess.run", return_value=discovered) as run, contextlib.chdir(checkout):
+                assert list(namespace["_paths"]([Path(selected.name)])) == [selected]
                 command = run.call_args.args[0]
                 assert command[command.index("--config") + 1] == str(config), command
                 assert "--force-exclude" in command
+                # Ruff resolves path-style exclusions against the directory it runs in
+                assert run.call_args.kwargs["cwd"] == config.parent
+                assert command[command.index("--") + 1 :] == [str(selected)], command
 
     invalid = checkout / "invalid.py"
     invalid.write_text("def broken(:\n", encoding="utf-8")

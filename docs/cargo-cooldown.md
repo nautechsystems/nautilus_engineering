@@ -7,6 +7,10 @@ the script alone does not enforce this policy.
 Cooldown reduces exposure to newly published malicious registry releases. It does not certify
 older releases, sandbox build scripts, or vet Git and local path dependencies.
 
+The check can verify publication dates only for crates.io packages. A version from another registry source
+always fails: the diff-based check fails when a change introduces it, and the full check fails while a
+lockfile resolves it.
+
 ## Before you start
 
 - Vendor the `cargo-cooldown-check` artifact, which installs `scripts/check-cargo-cooldown.sh`. The
@@ -28,7 +32,21 @@ branch. Without a configured trusted base, the full check needs no Git compariso
 history.
 
 Keep the diff-based mode for dependency-update and pre-commit feedback. **An empty diff does not prove** that
-resolved dependencies satisfy the cooldown.
+resolved dependencies satisfy the cooldown. Register the pre-commit hook with the id `cargo-cooldown`, because
+the check's lookup-failure hint names `SKIP=cargo-cooldown` as the bypass.
+
+## Allow a fresh version
+
+To accept a version inside the cooldown, list the crate and its exact version in the root `Cargo.toml`:
+
+```toml
+[workspace.metadata.cooldown.allow]
+serde = "1.0.228"
+```
+
+The entry applies only when a cargo-vet audit covers that exact version, as `version = "1.0.228"` or as the
+target of a `delta`. Without that audit, the allowed version fails the gate. The check reads
+`.supply-chain/audits.toml` or `supply-chain/audits.toml`. Pass `--audits` to use another path.
 
 ## Wire the gate
 

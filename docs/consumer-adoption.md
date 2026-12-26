@@ -65,14 +65,16 @@ receives the lock checker and the managed pre-commit checks. The `pre-commit` pr
 | `javascript`     | Prettier and npm-check-updates configuration baselines                             | Native npm manifests, lockfiles, and local commands                   |
 | `all`            | Each artifact in the manifest                                                      | Each contract above                                                   |
 
-Run the catalog command to see each artifact's default target and profile membership:
+Run the catalog command to see each artifact's default target, whether that target is fixed, and its profile
+membership:
 
 ```bash
 sync/sync.bash list
 ```
 
-If a repository stores an artifact elsewhere, use `--target ARTIFACT=PATH`. Artifacts marked with
-`target_fixed = true` reject overrides because the managed files refer to their manifest paths.
+If a repository stores an artifact elsewhere, use `--target ARTIFACT=PATH`. Artifacts with a fixed target
+(`target_fixed = true` in the manifest) reject overrides because the managed files refer to their manifest
+paths or resolve the repository root from their own location.
 
 ## Choose a pre-commit layout
 
@@ -213,7 +215,8 @@ Because the update command keeps the locked selection:
   `--add` options.
 - Update stops if the source manifest no longer contains a locked artifact.
 - An existing target override stays at its recorded path, including when that path differs from the shared
-  default.
+  default. Update stops when the source manifest now fixes the target of that artifact. To move the artifact
+  to its fixed path, [change the managed selection](#change-the-managed-selection).
 
 Review each changed artifact together with the revision and hashes in `.nautilus-engineering.lock`. Then
 repeat the [verification](#verify-an-adoption) used for the first adoption.
@@ -318,9 +321,10 @@ The `python` profile vendors `scripts/format-python.py`, its Bash runner, the sh
 and version readers. Install uv and use Python 3.12 or later. The runner provisions the cataloged
 Ruff release without installing project dependencies.
 
-The formatter's statement pass separates control flow and multiline literal or constructor assignments, while
-keeping related statements together. It preserves source tokens, comments, strings, encodings, and LF or CRLF
-endings.
+The formatter's statement pass separates control flow and each assignment, bare expression, or return whose
+multiline value is a list, tuple, set, or dict literal or a constructor call, which is a call to a name that
+starts with an uppercase letter after any leading underscores. It keeps related statements together and
+preserves source tokens, comments, strings, encodings, and LF or CRLF endings.
 
 Keep Ruff policy in the consumer. The formatter uses `python/pyproject.toml` when present, otherwise
 root `pyproject.toml`. Enable definition-spacing checks in that file:
@@ -358,6 +362,26 @@ exclusions and Git ignore rules. The statement pass also skips `generated` and `
 For an existing consumer with local Python hooks, add only `python-formatter` if its existing wrapper
 already supplies Ruff. Otherwise add `python-formatter-runner`, `tool-version`, and
 `shared-tool-catalog` too. Reconcile any existing formatter at those paths before syncing.
+
+### Python build packages
+
+The `python` profile vendors `scripts/check-no-build-packages.sh`. The check keeps each `no-build-package`
+list equal to the third-party packages in its `uv.lock`, so a new dependency fails the check instead of
+falling back to a source build.
+
+Run the check from a local hook and from CI:
+
+```bash
+bash scripts/check-no-build-packages.sh
+```
+
+- **Discovery**: Without arguments, the check pairs each tracked `uv.lock` with the `pyproject.toml` beside
+  it when that manifest sets `no-build-package`. To name the files, pass `--pair LOCK:MANIFEST` for each pair.
+- **List layout**: In `[tool.uv]`, start `no-build-package = [` and the closing `]` at the first column.
+  Between them, write one double-quoted package per line, in sorted order, with no trailing comment. The
+  check rejects any other layout.
+- **Exit status**: 1 when a list has missing, stale, duplicate, or unsorted entries. 2 for a usage error, an
+  unsafe or missing path, or an unsupported layout.
 
 ### Cargo tools
 
@@ -461,15 +485,15 @@ it to the vendored standard.
 
 Shared scripts separate central release pins from consumer-owned policy:
 
-| Artifact family     | Values read from the consumer                                        |
-| ------------------- | -------------------------------------------------------------------- |
-| Shared tools        | Exact versions in `.nautilus-engineering/tools.toml`                 |
-| Unique tools        | Tool sections in local `tools.toml` or Cargo workspace metadata      |
-| Supply-chain audits | Dependency surfaces and enforcement choices in `security-audit.toml` |
-| Scanner policy      | Local deny, OSV Scanner, cargo-vet, and advisory exception files     |
-| Cargo cooldown      | `Cargo.toml` cooldown metadata and optional cargo-vet audits         |
-| Rust toolchain      | Exact channel in `rust-toolchain.toml`                               |
-| Python builds       | `uv.lock` and matching `pyproject.toml` `no-build-package` lists     |
+| Artifact family     | Values read from the consumer                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| Shared tools        | Exact versions in `.nautilus-engineering/tools.toml`                                         |
+| Unique tools        | Tool sections in local `tools.toml` or Cargo workspace metadata                              |
+| Supply-chain audits | Dependency surfaces and enforcement choices in `security-audit.toml`                         |
+| Scanner policy      | Local deny, OSV Scanner, cargo-vet, and advisory exception files                             |
+| Cargo cooldown      | `Cargo.toml` cooldown metadata, the publication-date database, and optional cargo-vet audits |
+| Rust toolchain      | Exact channel in `rust-toolchain.toml`                                                       |
+| Python builds       | `uv.lock` and matching `pyproject.toml` `no-build-package` lists                             |
 
 Keep repository policy files local. Shared version readers fail if a shared tool is also pinned in
 a local catalog. Use [`supply-chain-security.md`](supply-chain-security.md) to define audit policy
@@ -500,6 +524,8 @@ a consumer change can modify a managed file, its lock, and the checker together.
 Consumer repositories must retain LF line endings for vendored text. Executable-mode checks depend on the
 checker mode:
 
-- **Staged mode**: The checker reads Git blobs and enforces executable modes on each platform.
+- **Staged mode**: The checker reads Git blobs and enforces executable modes on each platform. Where Git
+  ignores the filesystem executable bit, as with `core.fileMode=false` on Windows, `git add` stages a new
+  script as non-executable. Set the mode with `git update-index --chmod=+x <path>`.
 - **Worktree mode**: The checker skips executable-mode checks on Git Bash because Windows filesystems do not
   expose the Git executable bit reliably. Its success message reports that limitation.

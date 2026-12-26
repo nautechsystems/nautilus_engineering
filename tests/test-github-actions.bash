@@ -25,7 +25,7 @@ cat > "${fake_bin}/git" << 'FAKE_GIT'
 #!/usr/bin/env bash
 set -euo pipefail
 tag=${FAKE_TAG:-v1.2.3}
-if [[ "$#" != 4 || "$1" != ls-remote ||
+if [[ "${GIT_TERMINAL_PROMPT:-}" != 0 || "$#" != 4 || "$1" != ls-remote ||
   "$2" != "https://github.com/${FAKE_REPO:-actions/checkout}.git" ||
   "$3" != "refs/tags/$tag" || "$4" != "refs/tags/$tag^{}" ]]; then
   exit 2
@@ -223,7 +223,7 @@ printf '%s\n' '{"tag_name":"v1.2.3","draft":false,"published_at":"2026-10-10T12:
   > "$FAKE_RELEASE_JSON"
 
 real_bash=$(command -v bash)
-for missing in curl jq; do
+for missing in git curl jq; do
   dependency_bin="${test_root}/without-$missing"
   mkdir "$dependency_bin"
   for required in awk grep sed sort mktemp rm git date curl jq; do
@@ -326,13 +326,13 @@ grep -Fq "FAILED (expected full 40-character commit SHA): actions/checkout" "$ou
 
 printf '%s\n' 'uses: ./.github/actions/common-setup' > "$action_file"
 bash "$CHECK_SCRIPT" "$action_file" > "$output"
-grep -Fq "No GitHub Action SHAs found." "$output"
+grep -Fxq "No GitHub Action SHAs found" "$output"
 
 for reference in '$/.github/actions/common-setup' '$/.github/workflows/build.yml'; do
   printf 'uses: %s\n' "$reference" > "$action_file"
   status=0
   output_text=$(PATH="${fake_bin}:${PATH}" bash "$CHECK_SCRIPT" "$action_file" 2>&1) || status=$?
-  if [[ "$status" != 0 || "$output_text" != "No GitHub Action SHAs found." ]]; then
+  if [[ "$status" != 0 || "$output_text" != "No GitHub Action SHAs found" ]]; then
     printf 'FAIL self-repository reference %s: exit %s\n%s\n' \
       "$reference" "$status" "$output_text" >&2
     exit 1
@@ -341,7 +341,7 @@ done
 
 printf '%s\n' 'uses: docker://alpine:3.22' > "$action_file"
 bash "$CHECK_SCRIPT" "$action_file" > "$output"
-grep -Fq "No GitHub Action SHAs found." "$output"
+grep -Fxq "No GitHub Action SHAs found" "$output"
 
 if bash "$CHECK_SCRIPT" > "$output" 2>&1; then
   echo "Expected a missing action-file argument to fail" >&2

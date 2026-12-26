@@ -88,7 +88,8 @@ mkdir -p "$install_dir"
 : > "${test_root}/curl.log"
 status=0
 output=$(run_install "$install_dir" env) || status=$?
-if [[ "$status" == 0 && "$output" == *"installed successfully"* ]] &&
+if [[ "$status" == 0 && "$output" == *"Installing osv-scanner 2.5.0 for linux/amd64"* &&
+  "$output" == *"osv-scanner 2.5.0 installed to "*"/install/osv-scanner" ]] &&
   [[ -x "${install_dir}/osv-scanner" ]] &&
   [[ $("${install_dir}/osv-scanner" --version) == "osv-scanner version 2.5.0" ]] &&
   [[ "$output" != *"..."* ]] &&
@@ -124,7 +125,7 @@ download_count=$(wc -l < "${test_root}/curl.log" | tr -d ' ')
 status=0
 output=$(run_install "$install_dir" env) || status=$?
 after_count=$(wc -l < "${test_root}/curl.log" | tr -d ' ')
-if [[ "$status" == 0 && "$output" == *"already installed"* &&
+if [[ "$status" == 0 && "$output" == "osv-scanner 2.5.0 is already installed at "*"/install/osv-scanner" &&
   "$download_count" == "$after_count" ]]; then
   printf 'ok   matching installed version skips downloads\n'
 else
@@ -273,6 +274,83 @@ if [[ "$status" == 1 && "$output" == *"Another osv-scanner binary may be shadowi
   printf 'ok   shadowed installed binary is reported\n'
 else
   printf 'FAIL shadowed binary: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+download_count=$(wc -l < "${test_root}/curl.log" | tr -d ' ')
+status=0
+output=$(OSV_SCANNER_PREFIX="$shadow_dir" \
+  FAKE_CURL_LOG="${test_root}/curl.log" \
+  PATH="${shadow_bin}:${shadow_dir}:${fake_bin}:${PATH}" \
+  bash "${fixture}/scripts/install-osv-scanner.sh" 2>&1) || status=$?
+after_count=$(wc -l < "${test_root}/curl.log" | tr -d ' ')
+if [[ "$status" == 1 && "$output" == "osv-scanner 2.5.0 is already installed at "* &&
+  "$output" == *"Found:    1.0.0 (at ${shadow_bin}/osv-scanner)"* &&
+  "$output" == *"Another osv-scanner binary may be shadowing"* &&
+  "$download_count" == "$after_count" ]]; then
+  printf 'ok   repeat run reports the same shadowed binary without downloading\n'
+else
+  printf 'FAIL repeat shadowed run: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+failing_bin="${test_root}/failing"
+mkdir -p "$failing_bin"
+cat > "${failing_bin}/osv-scanner" << 'FAILING'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "osv-scanner version 2.5.0"
+exit 1
+FAILING
+chmod +x "${failing_bin}/osv-scanner"
+status=0
+output=$(OSV_SCANNER_PREFIX="$shadow_dir" \
+  FAKE_CURL_LOG="${test_root}/curl.log" \
+  PATH="${failing_bin}:${shadow_dir}:${fake_bin}:${PATH}" \
+  bash "${fixture}/scripts/install-osv-scanner.sh" 2>&1) || status=$?
+if [[ "$status" == 1 &&
+  "$output" == *"Found:    no usable version output (at ${failing_bin}/osv-scanner)"* ]]; then
+  printf 'ok   PATH binary whose version command fails is rejected\n'
+else
+  printf 'FAIL failing PATH binary: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+default_home="${test_root}/home"
+mkdir -p "${default_home}/.cargo/bin"
+printf '#!/usr/bin/env bash\nset -euo pipefail\necho "unreadable"\n' > "${default_home}/.cargo/bin/osv-scanner"
+chmod +x "${default_home}/.cargo/bin/osv-scanner"
+status=0
+output=$(env -u OSV_SCANNER_PREFIX \
+  HOME="$default_home" \
+  FAKE_CURL_LOG="${test_root}/curl.log" \
+  PATH="${default_home}/.cargo/bin:${fake_bin}:${PATH}" \
+  bash "${fixture}/scripts/install-osv-scanner.sh" 2>&1) || status=$?
+if [[ "$status" == 0 &&
+  "$output" == "Installed version (no usable version output) differs from required (2.5.0)"* ]] &&
+  [[ $("${default_home}/.cargo/bin/osv-scanner" --version) == "osv-scanner version 2.5.0" ]]; then
+  printf 'ok   default prefix replaces a PATH binary that reports no version\n'
+else
+  printf 'FAIL default prefix: exit %s\n%s\n' "$status" "$output" >&2
+  failures=$((failures + 1))
+fi
+
+no_curl_bin="${test_root}/no-curl-bin"
+no_curl_dir="${test_root}/no-curl"
+mkdir "$no_curl_bin"
+for tool in awk bash dirname mkdir; do
+  ln -s "$(command -v "$tool")" "${no_curl_bin}/${tool}"
+done
+cp "${fake_bin}/uname" "${no_curl_bin}/uname"
+status=0
+output=$(env OSV_SCANNER_PREFIX="$no_curl_dir" PATH="$no_curl_bin" \
+  bash "${fixture}/scripts/install-osv-scanner.sh" 2>&1) || status=$?
+if [[ "$status" == 1 &&
+  "$output" == "Error: curl is required to download osv-scanner. Install curl and retry." &&
+  ! -e "${no_curl_dir}/osv-scanner" ]]; then
+  printf 'ok   missing curl fails before any download attempt\n'
+else
+  printf 'FAIL missing curl: exit %s\n%s\n' "$status" "$output" >&2
   failures=$((failures + 1))
 fi
 

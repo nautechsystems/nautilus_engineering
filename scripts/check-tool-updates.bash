@@ -25,8 +25,8 @@
 # upgrade-target lookup. GitHub release targets consider the most recent 100
 # releases, and github-tags targets date each newer tag on demand. Exits 0 when
 # every pin matches its latest upstream release or every differing pin is a
-# cooldown hold, 1 when a pin has an upgrade target or a lookup fails, and 2
-# on a usage error.
+# cooldown hold, 1 when a pin has an upgrade target or is a pin mismatch, a
+# catalog entry is invalid, or a lookup fails, and 2 on a usage error.
 
 set -euo pipefail
 
@@ -37,10 +37,11 @@ CURL_MAX_TIME="${CURL_MAX_TIME:-30}"
 COOLDOWN_DAYS="${COOLDOWN_DAYS:-}"
 COOLDOWN_DAYS_PYTHON="${COOLDOWN_DAYS:-7}"
 COOLDOWN_DAYS_TOOLS="${COOLDOWN_DAYS:-3}"
-FLAG_UPGRADEABLE="  ** UPGRADEABLE"
+FLAG_UPGRADABLE="  ** UPGRADABLE"
 
-if [[ -n "$COOLDOWN_DAYS" ]] && ! [[ "$COOLDOWN_DAYS" =~ ^[0-9]+$ ]]; then
-  echo "Error: COOLDOWN_DAYS must be a non-negative integer: $COOLDOWN_DAYS" >&2
+if [[ -n "$COOLDOWN_DAYS" ]] && ! [[ "$COOLDOWN_DAYS" =~ ^(0|[1-9][0-9]*)$ ]]; then
+  printf 'Error: COOLDOWN_DAYS must be a non-negative integer without leading zeros: %s\n' \
+    "$COOLDOWN_DAYS" >&2
   exit 2
 fi
 RELEASE_SOURCE_PATTERN='^((crates|pypi):[A-Za-z0-9][A-Za-z0-9._-]*|npm:(@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*|(github|github-tags):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$'
@@ -216,6 +217,7 @@ release_info() {
              ([.releases | to_entries[]
                | select(.key | test("^[0-9]+(\\.[0-9]+)*$"))
                | select(.value | length > 0)
+               | select(.value | all(.yanked == true) | not)
                | select(((.value | map(.upload_time_iso_8601) | min) | epoch) <= $cutoff)]
               | max_by(.key | split(".") | map(tonumber))
               | .key // ""),
@@ -223,6 +225,7 @@ release_info() {
             + ([.releases | to_entries[]
                 | select(.key | test("^[0-9]+(\\.[0-9]+)*$"))
                 | select(.value | length > 0)
+                | select(.value | all(.yanked == true) | not)
                 | select(.key != $latest)
                 | select(version_gt(.key; $pinned))
                 | {ver: .key, t: (.value | map(.upload_time_iso_8601) | min)}]
@@ -412,7 +415,7 @@ print_release_row() {
   else
     age_days=${age%%d*}
   fi
-  if [[ "$flag" == "$FLAG_UPGRADEABLE" ]]; then
+  if [[ "$flag" == "$FLAG_UPGRADABLE" ]]; then
     age_color=$color_green
   elif ((age_days == 0)); then
     age_color=$color_red
@@ -437,7 +440,7 @@ printf '\n'
 
 catalog_lines=()
 lookup_lines=()
-upgradeable_lines=()
+upgradable_lines=()
 hold_lines=()
 mismatch_lines=()
 color_red=""
@@ -515,7 +518,7 @@ while IFS='|' read -r name version source kind; do
     fi
     if [[ -n "$adoptable" ]] && version_newer "$adoptable" "$version"; then
       if [[ -z "$latest_fresh" ]] && version_newer "$latest" "$version"; then
-        flag=$FLAG_UPGRADEABLE
+        flag=$FLAG_UPGRADABLE
       fi
       summary_line="${name} ${version} -> ${adoptable}"
       if [[ "$adoptable" != "$latest" ]]; then
@@ -525,7 +528,7 @@ while IFS='|' read -r name version source kind; do
           summary_line="${summary_line} (latest ${latest})"
         fi
       fi
-      upgradeable_lines+=("$summary_line")
+      upgradable_lines+=("$summary_line")
     elif [[ -n "$latest_fresh" ]]; then
       read -r age_inline <<< "$age"
       hold_lines+=("${name} ${version} -> ${latest} (${age_inline} within cooldown)")
@@ -544,7 +547,7 @@ while IFS='|' read -r name version source kind; do
       newer_epoch=$(timestamp_epoch "$newer_published") || continue
       flag=""
       if ((newer_epoch <= cutoff_epoch)); then
-        flag=$FLAG_UPGRADEABLE
+        flag=$FLAG_UPGRADABLE
       fi
       print_release_row "" "" "" "$newer" "$newer_published" "$flag" || true
     done
@@ -573,10 +576,10 @@ if ((${#lookup_lines[@]} > 0)); then
   exit_code=1
 fi
 
-if ((${#upgradeable_lines[@]} > 0)); then
+if ((${#upgradable_lines[@]} > 0)); then
   echo
-  echo "Upgradable pins (${#upgradeable_lines[@]}): newest release past its cooldown"
-  for line in "${upgradeable_lines[@]}"; do
+  echo "Upgradable pins (${#upgradable_lines[@]}): newest release past its cooldown"
+  for line in "${upgradable_lines[@]}"; do
     echo "  - ${line}"
   done
   echo "  Update tools.toml here first; consumers adopt the reviewed commit."

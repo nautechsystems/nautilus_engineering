@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 1 || ! "$1" =~ ^(shell|python|markdown|toml)$ ]]; then
-  echo 'Usage: lint-files.bash {shell|python|markdown|toml}' >&2
+if [[ $# != 1 || ! "$1" =~ ^(shell|python|markdown|toml|yaml)$ ]]; then
+  echo 'Usage: lint-files.bash {shell|python|markdown|toml|yaml}' >&2
   exit 2
 fi
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$repo_root"
 
-if [[ "$1" == toml ]]; then
-  files=(config/rustfmt.toml pyproject.toml sync/manifest.toml tombi.toml tools.toml)
-else
-  file_list=$(mktemp "${TMPDIR:-/tmp}/nautilus-ci-files.XXXXXX")
-  trap 'rm -f "$file_list"' EXIT
-  python3 -B scripts/run-make-check.py --list "$1" file > "$file_list"
-  files=()
-  while IFS= read -r -d '' path; do
-    files+=("$path")
-  done < "$file_list"
-fi
+file_list=$(mktemp "${TMPDIR:-/tmp}/nautilus-ci-files.XXXXXX")
+trap 'rm -f "$file_list"' EXIT
+python3 -B scripts/run-make-check.py --list "$1" file > "$file_list"
+files=()
+while IFS= read -r -d '' path; do
+  files+=("$path")
+done < "$file_list"
 
 case "$1" in
   shell)
@@ -43,5 +39,8 @@ case "$1" in
   toml)
     tombi format --check "${files[@]}"
     tombi lint "${files[@]}"
+    ;;
+  yaml)
+    yamllint --strict --config-file config/yamllint.yaml "${files[@]}"
     ;;
 esac
