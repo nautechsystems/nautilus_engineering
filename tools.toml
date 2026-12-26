@@ -6,7 +6,7 @@
 
 [prek]
 kind = "tool"
-version = "0.6.1"
+version = "0.6.2"
 ci = true
 releases = "pypi:prek"
 
@@ -19,7 +19,7 @@ pre-commit-revision = "v{version}"
 
 [ruff]
 kind = "tool"
-version = "0.17.7"
+version = "0.17.8"
 ci = true
 releases = "pypi:ruff"
 pre-commit-repository = "https://github.com/astral-sh/ruff-pre-commit"
@@ -54,7 +54,7 @@ pre-commit-fragment = "pre-commit/yaml.yaml"
 
 [tombi]
 kind = "tool"
-version = "1.12.0"
+version = "1.12.2"
 ci = true
 releases = "pypi:tombi"
 pre-commit-dependency = "tombi=={version}"
@@ -63,7 +63,7 @@ pre-commit-fragment = "pre-commit/toml.yaml"
 
 [markdownlint-cli2]
 kind = "tool"
-version = "0.24.2"
+version = "0.25.0"
 ci = true
 releases = "npm:markdownlint-cli2"
 pre-commit-repository = "https://github.com/DavidAnson/markdownlint-cli2"
@@ -84,7 +84,7 @@ releases = "crates:cargo-audit"
 
 [cargo-binstall]
 kind = "tool"
-version = "1.30.0"
+version = "1.31.0"
 releases = "crates:cargo-binstall"
 
 [cargo-deny]
@@ -139,7 +139,7 @@ releases = "crates:rust-code-analysis-cli"
 
 [uv]
 kind = "tool"
-version = "0.13.14"
+version = "0.14.0"
 releases = "pypi:uv"
 
 [pip-audit]
@@ -149,7 +149,7 @@ releases = "pypi:pip-audit"
 
 [osv-scanner]
 kind = "tool"
-version = "2.7.1"
+version = "2.8.1"
 releases = "github:google/osv-scanner"
 
 [codespell]
@@ -178,7 +178,7 @@ pre-commit-fragment = "pre-commit/gitlint.yaml"
 
 [hadolint]
 kind = "tool"
-version = "2.16.1"
+version = "2.17.0"
 releases = "github:hadolint/hadolint"
 pre-commit-repository = "https://github.com/AleksaC/hadolint-py"
 pre-commit-revision = "v{version}"
@@ -186,7 +186,7 @@ pre-commit-fragment = "pre-commit/docker.yaml"
 
 [mermaid-lint]
 kind = "tool"
-version = "0.78.1"
+version = "0.86.0"
 releases = "npm:@mermaid-lint/cli"
 pre-commit-dependency = "@mermaid-lint/cli@{version}"
 pre-commit-hooks = ["mermaid-lint"]
