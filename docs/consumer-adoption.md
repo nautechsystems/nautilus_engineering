@@ -265,6 +265,12 @@ consumer keeps a local wrapper or exclusions.
 
 ### TOML formatting
 
+- **Schemas**: The shared policy turns off automatic Tombi schemas, so formatting needs no remote schema and
+  writes TOML 1.0. A `#:schema` or `#:tombi` directive in a file can still select TOML 1.1, which Python 3.14
+  `tomllib` cannot parse.
+- **Lockfiles**: The shared hook skips lockfiles, whose format belongs to the package manager. Add
+  `exclude: \.lock$` to a local Tombi hook.
+
 If you override the shared Tombi policy or use a local Tombi config, add patterns for the locked TOML
 paths listed in `.nautilus-engineering.lock` to `files.exclude` in your root config. Tombi preserves
 the exact contents of those files when it formats the rest.
