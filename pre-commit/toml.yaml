@@ -5,7 +5,7 @@
       entry: tombi format
       language: python
       types: [toml]
-      exclude: &tombi_exclude '\.lock$|(^|/)pylock\.([^./]+\.)?toml$'
+      exclude: &tombi_exclude "\\.lock$|(^|/)pylock\\.([^./]+\\.)?toml$"
       additional_dependencies: &tombi_dependencies
         - tombi==1.12.11
     - id: tombi-lint
