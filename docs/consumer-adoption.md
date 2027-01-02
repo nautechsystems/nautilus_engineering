@@ -50,7 +50,7 @@ receives the lock checker and the managed pre-commit checks. The `pre-commit` pr
 | `markdown`       | Written standard, markdownlint config, table check, and hooks                      | Markdown paths and repository-specific exclusions                     |
 | `shell`          | Written standard, shfmt, and ShellCheck definitions                                | Bash-compatible scripts, local integration, and documented exceptions |
 | `yaml`           | yamllint config and definition                                                     | YAML paths and any generated-file exclusions                          |
-| `toml`           | Tombi config and formatter hook                                                    | A root `tombi.toml` with any repository policy overrides              |
+| `toml`           | Tombi config, formatter hook, and lint hook                                        | A root `tombi.toml` with any repository policy overrides              |
 | `cargo`          | rustfmt config, shared tools, version readers, cooldown check, and updates         | Local compiler pin, tracked lockfiles, Cargo policy, and script tests |
 | `rust-format`    | Rust control-flow spacing and module-order check                                   | rustfmt, Bash, awk, and a local hook that passes Rust files           |
 | `python`         | Python formatter, shared tool catalog, version readers, and no-build-package check | Local Python projects, uv lockfiles, and any unique tool pins         |
@@ -268,8 +268,15 @@ consumer keeps a local wrapper or exclusions.
 - **Schemas**: The shared policy turns off automatic Tombi schemas, so formatting needs no remote schema and
   writes TOML 1.0. A `#:schema` or `#:tombi` directive in a file can still select TOML 1.1, which Python 3.14
   `tomllib` cannot parse.
-- **Lockfiles**: The shared hook skips lockfiles, whose format belongs to the package manager. Add
-  `exclude: \.lock$` to a local Tombi hook.
+- **Linting**: With the shared config, the lint hook rejects empty keys, out-of-order dotted keys, and
+  out-of-order tables. Group tables by the first part of their names. Within each table, group dotted keys
+  by their first part. To enforce these rules with a local config, extend the shared `tombi.toml` or copy
+  its `[lint.rules]` section.
+- **Paths**: Tombi treats paths containing `[`, `]`, `*`, or `?` as glob patterns. Avoid these characters in
+  TOML paths because the hooks can skip the staged file or match other files.
+- **Lockfiles**: Both shared hooks skip `*.lock`, `pylock.toml`, and `pylock.<name>.toml` because the
+  package manager controls their format. For local Tombi hooks, copy the `exclude` pattern from
+  [the shared hooks](../pre-commit/toml.yaml).
 
 If you override the shared Tombi policy or use a local Tombi config, add patterns for the locked TOML
 paths listed in `.nautilus-engineering.lock` to `files.exclude` in your root config. Tombi preserves
